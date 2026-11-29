@@ -1,5 +1,6 @@
 import { companyText } from "@/lib/companyCopy";
 import { withCustomerLocale } from "@/lib/bookingLocale";
+import type { BillingLine } from "@/lib/companyBookingAdjustments";
 import { companyBookingMoney } from "@/lib/companyPortal";
 
 function finite(value: unknown, fallback = 0) {
@@ -35,6 +36,9 @@ export default function B2BPricingSnapshotCard({customerLocale,  booking }: {cus
       <div><span>{t("Stawka powyżej limitu")}</span><strong>{rate.toFixed(2)}  {t("zł netto/km")}</strong></div>
       <div><span>{t("Cena bazowa")}</span><strong>{base.toFixed(2)}  {t("zł netto")}</strong></div>
       <div><span>{t("Dopłata za km")}</span><strong>{extra.toFixed(2)}  {t("zł netto")}</strong></div>
+      {Array.isArray(snapshot.manual_billing_lines) && snapshot.manual_billing_lines.map((line: BillingLine, index: number) =>
+        <div key={index}><span>{line.label}</span><strong>{line.kind === "discount" ? "−" : "+"}{(line.netCents / 100).toFixed(2)} {t("zł netto")}</strong></div>
+      )}
       <div className="detail-total"><span>{t("Razem NETTO")}</span><strong>{net.toFixed(2)} zł</strong></div>
       <div><span>{t("VAT")} {vatRate.toFixed(0)}%</span><strong>{vat.toFixed(2)} zł</strong></div>
       <div className="detail-total"><span>{t("Razem BRUTTO")}</span><strong>{gross.toFixed(2)} zł</strong></div>

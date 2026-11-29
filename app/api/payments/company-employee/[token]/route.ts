@@ -194,7 +194,8 @@ export async function POST(
     await admin
       .from("bookings")
       .update({ payment_last_error: message, updated_at: new Date().toISOString() })
-      .eq("id", booking.id);
+      .eq("id", booking.id)
+      .eq("updated_at", booking.updated_at);
 
     return json(
       { error: `${message} / Unable to start payment.` },

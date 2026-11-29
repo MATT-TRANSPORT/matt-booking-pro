@@ -515,12 +515,16 @@ export async function POST(req: NextRequest) {
   }
 
 
-  const { data: updated, error } = await admin
-    .from("bookings")
-    .update(updateData)
-    .eq("id", id)
-    .select("*")
-    .single();
+  let bookingUpdate = admin.from("bookings").update(updateData).eq("id", id);
+  if (current.company_id) {
+    bookingUpdate = current.updated_at == null
+      ? bookingUpdate.is("updated_at", null)
+      : bookingUpdate.eq("updated_at", current.updated_at);
+  }
+  const { data: updated, error } = await bookingUpdate.select("*").maybeSingle();
+  if (!error && !updated) {
+    return NextResponse.json({ error: "Rezerwacja została zmieniona. Odśwież widok przed zapisem." }, { status: 409 });
+  }
 
   if (error) {
     return NextResponse.json(

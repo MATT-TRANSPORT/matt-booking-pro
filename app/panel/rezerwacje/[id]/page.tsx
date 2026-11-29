@@ -1,3 +1,6 @@
+import AdminCompanyBookingEdit from "@/components/AdminCompanyBookingEdit";
+import { canEditCompanyBooking, companyBookingEditValues, companyBookingFinancialLock } from "@/lib/adminCompanyBooking";
+import { getAirportCatalog } from "@/lib/airportPricingServer";
 import BookingReadMarker from "@/components/BookingReadMarker";
 import PaymentLinkBox from "@/components/PaymentLinkBox";
 import { notFound } from "next/navigation";
@@ -43,7 +46,7 @@ function quoteStatusShort(status: unknown) {
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { s } = await panelClient();
+  const { s, profile } = await panelClient();
 
   const [
     { data: booking }, { data: drivers }, { data: vehicles }, { data: history }
@@ -56,6 +59,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   if (!booking) notFound();
   const general = Boolean(booking.destination_address) || booking.booking_source === "public_general";
+
+  const allowB2BEdit = profile.role === "admin" && canEditCompanyBooking(booking);
+  const [airports, financialHold] = allowB2BEdit ? await Promise.all([
+    getAirportCatalog(s),
+    s.rpc("admin_b2b_has_financial_hold", { p_id: id })
+  ]) : [[], null];
 
   const { data: bookingDocuments } = booking.company_id
     ? await s.from("company_booking_documents").select("*").eq("booking_id", id).order("created_at", { ascending: false })
@@ -80,6 +89,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const quoteAccepted = !general || booking.quote_status === "accepted";
   const quoteRejected = general && booking.quote_status === "rejected";
   const quoteExpired = general && booking.quote_status === "priced" && Boolean(booking.quote_expires_at) && new Date(booking.quote_expires_at).getTime() < Date.now();
+  const adminEditAuthors = [...new Set((history ?? [])
+    .filter((entry: any) => entry.created_by && String(entry.event).startsWith("ADMINISTRATOR ZMIENIŁ REZERWACJĘ B2B"))
+    .map((entry: any) => String(entry.created_by)))];
+  const { data: authors } = adminEditAuthors.length
+    ? await s.from("profiles").select("id,full_name").in("id", adminEditAuthors)
+    : { data: [] };
+  const nameByAuthor = new Map((authors ?? []).map((author: { id: string; full_name: string }) => [author.id, author.full_name]));
   const displayAmount = Number(booking.company_id ? (booking.price_gross ?? booking.total_price) : booking.total_price || 0);
 
   return <main className={`container reservation-admin-compact ${booking.company_id ? "reservation-is-b2b" : "reservation-is-private"}`}>
@@ -163,7 +179,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div>
         {general && !["completed","cancelled"].includes(String(booking.status || "")) && <GeneralQuoteAdminCard booking={booking} />}
         <BookingArchiveActions booking={booking} overdue={overdue} quoteExpired={quoteExpired} quoteRejected={quoteRejected} />
+        {allowB2BEdit && <AdminCompanyBookingEdit
+          bookingId={booking.id}
+          version={booking.updated_at}
+          initial={companyBookingEditValues(booking)}
+          airports={airports.map((airport) => ({ key: airport.airport_key, label: airport.label }))}
+          completed={booking.status === "completed"}
+          financiallyLocked={Boolean(financialHold?.data || financialHold?.error || companyBookingFinancialLock(booking))}
+        />}
         <BookingAdminActions
+          companyBooking={Boolean(booking.company_id)}
           bookingId={booking.id}
           initialStatus={booking.status}
           initialDriverId={booking.driver_id}
@@ -192,17 +217,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <div className="panel-collapsible-content">
             {!history?.length ? <p className="muted">Brak zapisanej historii zmian.</p> : <div className="history-list history-timeline">{history.map((item: any) => {
               const clientChanged = String(item.event || "").startsWith("KLIENT ZMIENIŁ REZERWACJĘ");
+              const adminChanged = String(item.event || "").startsWith("ADMINISTRATOR ZMIENIŁ REZERWACJĘ B2B");
               return <div key={item.id} className={clientChanged ? "history-item-client-change" : undefined}>
-                <strong>{clientChanged ? "⚠ KLIENT ZMIENIŁ REZERWACJĘ" : item.event}</strong>
-                {clientChanged
+                <strong>{adminChanged ? "Administrator zmienił rezerwację B2B" : clientChanged ? "⚠ KLIENT ZMIENIŁ REZERWACJĘ" : item.event}</strong>
+                {clientChanged || adminChanged
                   ? <pre className="history-client-change-details">{String(item.event).split("\n").slice(1).join("\n")}</pre>
                   : null}
-                <span>{new Date(item.created_at).toLocaleString("pl-PL")}</span>
+                <span>{new Date(item.created_at).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}
+                  {adminChanged && nameByAuthor.get(item.created_by) ? ` · ${nameByAuthor.get(item.created_by)}` : ""}
+                </span>
               </div>;
             })}</div>}
           </div>
         </details>
-        {!general && <div className="card" style={{ marginTop: 16 }}><h2>Historia lotu</h2>{!flightHistory?.length ? <p className="muted">Brak zapisanych zmian statusu lotu.</p> : <div className="history-list history-timeline flight-history">{flightHistory.map((item: any) => <div key={item.id}><strong>{item.event}</strong><span>{new Date(item.created_at).toLocaleString("pl-PL")}</span></div>)}</div>}</div>}
+        {!general && <div className="card" style={{ marginTop: 16 }}><h2>Historia lotu</h2>{!flightHistory?.length ? <p className="muted">Brak zapisanych zmian statusu lotu.</p> : <div className="history-list history-timeline flight-history">{flightHistory.map((item: any) => <div key={item.id}><strong>{item.event}</strong><span>{new Date(item.created_at).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}</span></div>)}</div>}</div>}
       </div>
     </div>
     {(!general || quoteAccepted) && <PaymentLinkBox booking={booking} />}

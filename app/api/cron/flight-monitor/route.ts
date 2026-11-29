@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { retryEditedCompanyBookings } from "@/lib/adminCompanyBookingCalendar";
 import { refreshBookingFlight } from "@/lib/flightServer";
 import { sendFlightAlertPush } from "@/lib/pushServer";
 import {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = createAdminClient();
+  const calendar = retryEditedCompanyBookings(admin).catch(() => ({ errors: 1 }));
 
   const { data: run } = await admin
     .from("flight_monitor_runs")
@@ -285,6 +287,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    admin_b2b_calendar: await calendar,
     checked,
     refreshed,
     skipped,

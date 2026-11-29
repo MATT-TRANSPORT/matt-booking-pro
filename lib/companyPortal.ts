@@ -36,7 +36,7 @@ export function companyBookingMoney(booking: any) {
   const componentNet = money(basePrice + extraPrice + stopFee + stopExtra);
   const storedTotal = finite(booking?.total_price, 0);
 
-  if (source === "custom" || source === "standard" || snapshot?.version === 1) {
+  if (source === "custom" || source === "standard" || snapshot?.version === 1 || Array.isArray(snapshot.manual_billing_lines)) {
     const net = money(finite(snapshot?.price_net ?? booking?.price_net, componentNet));
     const vat = money(finite(snapshot?.vat_amount ?? booking?.vat_price, net * (vatRate / 100)));
     const gross = money(net + vat);

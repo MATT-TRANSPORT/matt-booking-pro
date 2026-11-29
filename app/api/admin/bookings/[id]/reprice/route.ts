@@ -12,6 +12,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   const { admin } = auth;
   const { data: booking, error } = await admin.from("bookings").select("*").eq("id", id).single();
   if (error || !booking) return NextResponse.json({ error: "Nie znaleziono rezerwacji." }, { status: 404 });
+  if (booking.company_id) return NextResponse.json({ error: "Otwórz edycję rezerwacji B2B w panelu." }, { status: 409 });
   try {
     const fields = await repriceBooking(admin, booking);
     // Fresh route measurements must match the administrator's reviewed preview.

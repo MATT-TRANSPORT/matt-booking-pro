@@ -1,5 +1,6 @@
 "use client";
 
+import { useOperationalBookingRefresh } from "@/lib/useOperationalBookingRefresh";
 import { useEffect, useMemo, useState } from "react";
 import { addDays, statusStageClass, warsawToday } from "@/lib/bookingOps";
 import { statusPl } from "@/lib/status";
@@ -57,6 +58,8 @@ export default function DispatcherClient({
     return () => window.removeEventListener("pageshow", refreshRestoredPage);
   }, []);
   const [rows, setRows] = useState(bookings);
+  useOperationalBookingRefresh();
+  useEffect(() => setRows(bookings), [bookings]);
   const [scope, setScope] = useState<Scope>(initialScope);
   const [filter, setFilter] = useState<Filter>("all");
   const [message, setMessage] = useState("");

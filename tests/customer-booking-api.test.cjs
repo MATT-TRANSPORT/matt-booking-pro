@@ -117,7 +117,7 @@ for(const locale of ['pl','en','de','cs'])test(`company repeat/${locale}: genera
 
 for(const locale of ['pl','en','de','cs']){
  test(`company update/${locale}: return-only change expires old Checkout, saves dates and requests reconfirmation`,async()=>{
-  reset();repeatSource={...repeatSource,status:'confirmed',customer_locale:locale,payment_status:'pending',payment_checkout_session_id:'cs_test_old',travel_date:'2027-02-10',travel_time:'08:30:00',return_date:'2027-02-17',return_time:'14:55:00',price_gross:864};
+  reset();repeatSource={...repeatSource,status:'confirmed',customer_locale:locale,payment_status:'pending',payment_intent_id:null,payment_checkout_session_id:'cs_test_old',travel_date:'2027-02-10',travel_time:'08:30:00',return_date:'2027-02-17',return_time:'14:55:00',price_gross:864};
   const body={action:'update',locale,serviceType:'roundtrip',address:repeatSource.pickup_address,airport:'pyrzowice',vehicleType:'bus',passengers:8,travelDate:'2027-02-10',travelTime:'08:30',returnDate:'2027-02-18',returnTime:'15:10'};
   const response=await repeatBooking(request(body,locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(response.status,200);const data=await response.json();
   assert.equal(data.return_date,'2027-02-18');assert.equal(data.return_time,'15:10');assert.equal(data.status,'pending');assert.equal(data.customer_locale,locale);assert.equal(data.payment_checkout_session_id,null);assert.deepEqual(expiredSessions,['cs_test_old']);

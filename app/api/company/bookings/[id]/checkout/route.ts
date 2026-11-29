@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { appBaseUrl, paymentCanStart } from "@/lib/payment";
-import { expireCheckoutSession, getStripe } from "@/lib/stripeServer";
+import { expireCheckoutSessionForChange, getStripe } from "@/lib/stripeServer";
 
 export const runtime = "nodejs";
 
@@ -86,7 +86,7 @@ export async function POST(
     // Administrator firmy i pracownik mogą wejść do płatności z dwóch różnych miejsc.
     // Zawsze wygaszamy poprzednią otwartą sesję, żeby dla rezerwacji była aktywna
     // tylko jedna sesja Stripe Checkout i nie doszło do podwójnej płatności.
-    await expireCheckoutSession(booking.payment_checkout_session_id);
+    await expireCheckoutSessionForChange(booking.payment_checkout_session_id);
 
     const stripe = getStripe();
     const base = appBaseUrl();
@@ -158,8 +158,9 @@ export async function POST(
     await admin
       .from("bookings")
       .update({ payment_last_error: message, updated_at: new Date().toISOString() })
-      .eq("id", booking.id);
+      .eq("id", booking.id)
+      .eq("updated_at", booking.updated_at);
 
-    return json({ error: message }, { status: 500 });
+    return json({ error: message }, { status: message.includes("Payment requires review") ? 409 : 500 });
   }
 }
