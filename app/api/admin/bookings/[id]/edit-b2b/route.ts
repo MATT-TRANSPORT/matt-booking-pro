@@ -7,6 +7,7 @@ import {
 } from "@/lib/adminCompanyBooking";
 import { billWithLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
+import { readBookingReview, signBookingReview } from "@/lib/adminCompanyBookingReview";
 import { bookingLegs, findResourceConflicts, warsawNowKey } from "@/lib/dispatcherOps";
 import { expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncEditedCompanyBooking } from "@/lib/adminCompanyBookingCalendar";
@@ -104,7 +105,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (changed.some((key) => key === "customer_name" || key === "email" || key === "phone")) {
       patch.company_employee_id = null;
     }
-    const quote = reprice ? await calculateCompanyQuote(admin, {
+    const clearCheckout = !financiallyLocked && Boolean(booking.payment_checkout_session_id);
+    const fingerprint = createHash("sha256").update(JSON.stringify({
+      id, actor: auth.user.id, version: booking.updated_at, checkout: booking.payment_checkout_session_id,
+      clearCheckout, financiallyLocked, reprice, values: next
+    })).digest("hex");
+    const review = body.action === "save" ? readBookingReview(body.reviewToken, fingerprint) : null;
+    if (body.action === "save" && !review) return stale();
+
+    // Use the reviewed Google Routes quote on save. A repeat request can return another route.
+    const quote = review ? review.quote : reprice ? await calculateCompanyQuote(admin, {
       companyId: booking.company_id, pickupAddress: next.pickup_address, airportKey: next.airport_key,
       serviceType: next.service_type, vehicleType: next.vehicle_type, termsId: booking.company_pricing_terms_id,
       routeStops: { outbound: next.outbound, inbound: next.inbound },
@@ -141,14 +151,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (quote) changes.push(`Przeliczono trasę: ${booking.distance_km ?? "—"} → ${quote.distanceKm} km`);
     if (quote || changed.includes("lines")) changes.push(`Brutto: ${formattedMoney(oldPrice)} → ${formattedMoney(price.gross)}`);
 
-    const clearCheckout = !financiallyLocked && Boolean(booking.payment_checkout_session_id);
-    const snapshot = patch.pricing_snapshot as Record<string, unknown> | undefined;
-    const reviewToken = createHash("sha256").update(JSON.stringify({
-      id, version: booking.updated_at, checkout: booking.payment_checkout_session_id, clearCheckout,
-      patch: snapshot ? { ...patch, pricing_snapshot: { ...snapshot, calculated_at: undefined } } : patch
-    })).digest("hex");
-    if (body.action === "preview") return NextResponse.json({ price, oldPrice, changes, reviewToken, clearCheckout });
-    if (body.reviewToken !== reviewToken) return stale();
+    if (body.action === "preview") {
+      return NextResponse.json({
+        price, oldPrice, changes, clearCheckout, reviewToken: signBookingReview(fingerprint, quote)
+      });
+    }
 
     if (clearCheckout) {
       try {

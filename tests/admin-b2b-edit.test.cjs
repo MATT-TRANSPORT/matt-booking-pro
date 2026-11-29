@@ -5,6 +5,8 @@ const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
 
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture-test-signing-key";
+
 const routePaths = { outbound: ["Postój testowy"], inbound: [] };
 let booking, role, held, saveConflict, expiryFails, calls;
 function reset(options = {}) {
@@ -42,6 +44,7 @@ Module._load = function(id, parent, main) {
   if (id === "@/lib/apiAdmin") return { apiAdmin: async () => ({ admin, user: { id: "administrator" }, profile: { role } }) };
   if (id === "@/lib/companyPricing") return {
     calculateCompanyQuote: async (_admin, input) => {
+      if (calls.some((call) => call.quote)) throw new Error("Route provider changed the result after preview");
       calls.push({ quote: input });
       return { airportLabel: "Pyrzowice", net: 340, vatRate: 8, distanceKm: 50, snapshot: { route_stops: input.routeStops, calculated_at: new Date().toISOString() } };
     },
@@ -90,8 +93,11 @@ test("admin edits ordered stops, passenger and billing after reviewing the price
   assert.equal(preview.price.gross, 383.4);
   assert.equal(calls.length, 1);
   assert.equal((await request({ ...body, action: "save", reviewToken: "incorrect" })).status, 409);
+  const changedAfterReview = { ...body, values: { ...body.values, passengers: 2 }, action: "save", reviewToken: preview.reviewToken };
+  assert.equal((await request(changedAfterReview)).status, 409);
   const response = await request({ ...body, action: "save", reviewToken: preview.reviewToken });
   assert.equal(response.status, 200);
+  assert.equal(calls.filter((call) => call.quote).length, 1);
   const save = calls.find((call) => call.name === "admin_edit_b2b_booking");
   assert.equal(save.args.p_patch.email, "");
   assert.equal(save.args.p_patch.company_employee_id, null);
