@@ -5,7 +5,7 @@ import {
 import { apiAdmin } from "@/lib/apiAdmin";
 import { sendMattEmail } from "@/lib/email";
 import { onlinePaymentEligible } from "@/lib/payment";
-import { expireCheckoutSession } from "@/lib/stripeServer";
+import { expireCheckoutSession, expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncBookingCalendar } from "@/lib/googleCalendar";
 
 export async function POST(req: NextRequest) {
@@ -52,13 +52,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await expireCheckoutSession(
-      booking.payment_checkout_session_id
-    );
+    try {
+      if (booking.company_id) await expireCheckoutSessionForChange(booking.payment_checkout_session_id);
+      else await expireCheckoutSession(booking.payment_checkout_session_id);
+    } catch {
+      return NextResponse.json({ error: "Sprawdź płatność w Stripe przed oznaczeniem jej ręcznie." }, { status: 409 });
+    }
 
-    const { error } = await session.admin
-      .from("bookings")
-      .update({
+    let markPaid = session.admin.from("bookings").update({
         payment_status: "paid",
         payment_provider: "manual",
         payment_paid_at: new Date().toISOString(),
@@ -67,6 +68,11 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString()
       })
       .eq("id", bookingId);
+    if (booking.company_id) markPaid = booking.updated_at == null
+      ? markPaid.is("updated_at", null)
+      : markPaid.eq("updated_at", booking.updated_at);
+    const { data: marked, error } = await markPaid.select("id").maybeSingle();
+    if (!error && !marked) return NextResponse.json({ error: "Rezerwacja została zmieniona. Odśwież widok." }, { status: 409 });
 
     if (error) {
       return NextResponse.json(

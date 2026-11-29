@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMattEmail } from "@/lib/email";
 import { expireCheckoutSession, expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncBookingCalendar } from "@/lib/googleCalendar";
+import { quoteWithSavedBillingLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { sendDriverPush, sendAdminPush } from "@/lib/pushServer";
 
@@ -284,7 +285,7 @@ export async function POST(
     return json({ error: "Nieznana operacja." }, { status: 400 });
   }
 
-  if (["paid", "review"].includes(current.payment_status)) {
+  if (["paid", "review", "refunded"].includes(current.payment_status) || current.payment_paid_at || current.payment_intent_id) {
     return json(
       { error: "Rezerwacji z zaksięgowaną lub weryfikowaną płatnością nie można edytować w portalu firmy. Skontaktuj się z MATT TRANSPORT." },
       { status: 409 }
@@ -303,9 +304,6 @@ export async function POST(
     return json({ error: "Nieprawidłowy sposób płatności." }, { status: 400 });
   }
   const paymentMethodChanged = paymentMethod !== current.payment_method;
-  if (paymentMethodChanged && current.payment_status === "refunded") {
-    return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
-  }
 
   const vehicle = body.vehicleType === "bus" ? "bus" : "car";
   const serviceType = body.serviceType || current.service_type;
@@ -340,6 +338,12 @@ export async function POST(
       { error: error instanceof Error ? error.message : "Nie udało się przeliczyć rezerwacji." },
       { status: 400 }
     );
+  }
+
+  try {
+    quote = quoteWithSavedBillingLines(quote, current.pricing_snapshot);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Sprawdź pozycje rozliczeniowe rezerwacji." }, { status: 400 });
   }
 
   const changes: string[] = [];
@@ -380,14 +384,12 @@ export async function POST(
     Number(current.passengers || 0) !== Number(body.passengers || 0) ||
     Math.round(oldGross * 100) !== Math.round(quote.gross * 100);
 
-  if (paymentMethodChanged) {
+  if (materialChange) {
     try {
       await expireCheckoutSessionForChange(current.payment_checkout_session_id);
     } catch {
       return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
     }
-  } else if (materialChange) {
-    await expireCheckoutSession(current.payment_checkout_session_id);
   }
 
   const { data, error } = await admin

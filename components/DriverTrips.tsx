@@ -1,5 +1,6 @@
 "use client";
 
+import { useOperationalBookingRefresh } from "@/lib/useOperationalBookingRefresh";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { driverPaymentDue, driverPln } from "@/lib/driverPayment";
@@ -146,6 +147,8 @@ export default function DriverTrips({
   const router = useRouter();
 
   const [rows, setRows] = useState(bookings);
+  useOperationalBookingRefresh();
+  useEffect(() => setRows(bookings), [bookings]);
   const [focusBookingId, setFocusBookingId] = useState("");
   const [filter, setFilter] = useState<Filter>("today");
   const [savingId, setSavingId] = useState("");

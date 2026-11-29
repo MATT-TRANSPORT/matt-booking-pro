@@ -14,6 +14,7 @@ export default function BookingAdminActions({
   initialReturnDriverId,
   initialReturnVehicleId,
   isRoundtrip = false,
+  companyBooking = false,
   drivers,
   vehicles
 }: {
@@ -24,6 +25,7 @@ export default function BookingAdminActions({
   initialReturnDriverId?: string | null;
   initialReturnVehicleId?: string | null;
   isRoundtrip?: boolean;
+  companyBooking?: boolean;
   drivers: Driver[];
   vehicles: Vehicle[];
 }) {
@@ -126,7 +128,7 @@ export default function BookingAdminActions({
   return (
     <div className="card admin-actions-card">
       <h2>Zarządzanie rezerwacją</h2>
-      {initialStatus === "pending" && <div>
+      {!companyBooking && initialStatus === "pending" && <div>
         <button className="btn secondary" disabled={saving} onClick={() => reprice()}>PRZELICZ CENĘ</button>
         {priceReview && <div role="status">
           <p>Dotychczas: {priceReview.oldPrice.toFixed(2)} zł · Nowa cena: {priceReview.newPrice.toFixed(2)} zł</p>

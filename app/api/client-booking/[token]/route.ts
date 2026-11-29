@@ -8,10 +8,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMattEmail } from "@/lib/email";
 import { getAirportPricing } from "@/lib/airportPricingServer";
-import { expireCheckoutSession } from "@/lib/stripeServer";
+import { expireCheckoutSession, expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncBookingCalendar } from "@/lib/googleCalendar";
 import { sendBookingNotification } from "@/lib/customerNotifications";
 import { cancelledEmail } from "@/lib/emailTemplates";
+import { quoteWithSavedBillingLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { sendDriverPush } from "@/lib/pushServer";
 
@@ -104,6 +105,9 @@ export async function PATCH(
  responseLocale=requestCustomerLocale(req,body?.locale);
   const wasPaid = booking.payment_status === "paid";
   const isB2B = Boolean(booking.company_id);
+  if (isB2B && (wasPaid || ["review", "refunded"].includes(booking.payment_status) || booking.payment_paid_at || booking.payment_intent_id)) {
+    return json({ error: "Skontaktuj się z MATT TRANSPORT, aby zmienić rezerwację z zaksięgowaną płatnością." }, { status: 409 });
+  }
   const passengers = Math.max(1, Math.min(8, Number(body.passengers ?? booking.passengers)));
   const vehicleType = passengers > 3 ? "bus" : String(body.vehicleType ?? booking.vehicle_type);
   const pickupAddress = String(body.pickupAddress ?? booking.pickup_address).trim();
@@ -136,7 +140,7 @@ export async function PATCH(
     try {
       // B2B zawsze przeliczamy po siedzibie kontrahenta i po wersji warunków
       // zapisanej na tej rezerwacji. Klient nie może podać własnego dystansu/ceny.
-      const quote = await calculateCompanyQuote(admin, {
+      const baseQuote = await calculateCompanyQuote(admin, {
         companyId: booking.company_id,
         pickupAddress,
         airportKey: airport,
@@ -147,6 +151,7 @@ export async function PATCH(
         additionalStopAddress: booking.additional_stop_address, additionalStopPrimary: booking.additional_stop_primary, additionalStopReturn: booking.additional_stop_return,
         allowInactiveAirport: true
       });
+      const quote = quoteWithSavedBillingLines(baseQuote, booking.pricing_snapshot);
       pricingUpdate = bookingPricingFields(quote);
       total = quote.gross;
       const oldGross = Number(booking.price_gross ?? booking.total_price ?? 0);
@@ -188,7 +193,12 @@ export async function PATCH(
   const requiresReconfirmation = routeChanged || dateChanged || vehicleChanged || priceChanged;
 
   if (requiresReconfirmation && !wasPaid) {
-    await expireCheckoutSession(booking.payment_checkout_session_id);
+    try {
+      if (isB2B) await expireCheckoutSessionForChange(booking.payment_checkout_session_id);
+      else await expireCheckoutSession(booking.payment_checkout_session_id);
+    } catch {
+      return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
+    }
   }
 
   const newStatus = requiresReconfirmation ? "pending" : booking.status;
@@ -271,13 +281,13 @@ export async function PATCH(
     updated_at: new Date().toISOString()
   };
 
-  const { data: updated, error } = await admin
-    .from("bookings")
-    .update(update)
-    .eq("id", booking.id)
-    .select("*")
-    .single();
+  let save = admin.from("bookings").update(update).eq("id", booking.id);
+  if (isB2B) save = booking.updated_at == null ? save.is("updated_at", null) : save.eq("updated_at", booking.updated_at);
+  const { data: updated, error } = await save.select("*").single();
 
+  if (isB2B && error?.code === "PGRST116") {
+    return json({ error: "Rezerwacja została zmieniona. Odśwież stronę i spróbuj ponownie." }, { status: 409 });
+  }
   if (error || !updated) {
     return json({ error: error?.message || "Błąd zapisu." }, { status: 500 });
   }

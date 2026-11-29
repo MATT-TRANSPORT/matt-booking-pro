@@ -18,7 +18,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const [{ data: flights }, { data: alerts }, { data: history }] = await Promise.all([
     admin.from("booking_flights").select("leg,flight_number,status,scheduled_departure,scheduled_arrival,estimated_departure,estimated_arrival,actual_departure,actual_arrival,dep_delayed,arr_delayed,updated_at").eq("booking_id", booking.id),
     admin.from("booking_flight_alerts").select("leg,severity,title,message,alert_type,payload,updated_at").eq("booking_id", booking.id).eq("active", true).order("updated_at", { ascending: false }),
-    admin.from("booking_history").select("event,created_at").eq("booking_id", booking.id).order("created_at", { ascending: true }).limit(100)
+    admin.from("booking_history").select("event,created_at").eq("booking_id", booking.id)
+      .not("event", "like", "ADMINISTRATOR ZMIENIŁ REZERWACJĘ B2B%").order("created_at", { ascending: true }).limit(100)
   ]);
 
   const requested=_req.nextUrl.searchParams.get("lang");

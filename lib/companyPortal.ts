@@ -26,9 +26,9 @@ function money(value: number) {
 }
 
 export function companyBookingMoney(booking: any) {
-  const vatRate = finite(booking?.vat_rate, 8);
   const source = String(booking?.pricing_source || "");
   const snapshot = booking?.pricing_snapshot || {};
+  const vatRate = finite(booking?.vat_rate ?? snapshot.vat_rate, 8);
   const basePrice = finite(snapshot?.base_price_net ?? booking?.base_price, 0);
   const extraPrice = finite(snapshot?.extra_price_net ?? booking?.extra_price, 0);
   const stopFee = finite(snapshot?.additional_stop_fee_net ?? booking?.additional_stop_fee, 0);
@@ -36,7 +36,7 @@ export function companyBookingMoney(booking: any) {
   const componentNet = money(basePrice + extraPrice + stopFee + stopExtra);
   const storedTotal = finite(booking?.total_price, 0);
 
-  if (source === "custom" || source === "standard" || snapshot?.version === 1) {
+  if (source === "custom" || source === "standard" || snapshot?.version === 1 || Array.isArray(snapshot.manual_billing_lines)) {
     const net = money(finite(snapshot?.price_net ?? booking?.price_net, componentNet));
     const vat = money(finite(snapshot?.vat_amount ?? booking?.vat_price, net * (vatRate / 100)));
     const gross = money(net + vat);
