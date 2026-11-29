@@ -94,6 +94,7 @@ test("admin edits ordered stops, passenger and billing after reviewing the price
   assert.equal(response.status, 200);
   const save = calls.find((call) => call.name === "admin_edit_b2b_booking");
   assert.equal(save.args.p_patch.email, "");
+  assert.equal(save.args.p_patch.company_employee_id, null);
   assert.equal(save.args.p_patch.total_price, 383.4);
   assert.deepEqual(save.args.p_patch.pricing_snapshot.route_stops, routePaths);
   assert.match(save.args.p_event, /Postój/);

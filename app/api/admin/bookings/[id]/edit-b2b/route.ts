@@ -100,7 +100,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       patch.return_driver_id = null;
       patch.return_vehicle_id = null;
     }
-    // An explicit name/contact correction belongs to this booking only.
+    // Detach the saved company contact so later notifications use the edited booking fields.
+    if (changed.some((key) => key === "customer_name" || key === "email" || key === "phone")) {
+      patch.company_employee_id = null;
+    }
     const quote = reprice ? await calculateCompanyQuote(admin, {
       companyId: booking.company_id, pickupAddress: next.pickup_address, airportKey: next.airport_key,
       serviceType: next.service_type, vehicleType: next.vehicle_type, termsId: booking.company_pricing_terms_id,
@@ -176,7 +179,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await Promise.allSettled([...recipients].map(([driverId, leg]) =>
         sendDriverPush(admin, driverId, {
           title: "Zmieniono kurs B2B",
-          body: `${booking.booking_number} · ${bookingRouteText(updated)}`.slice(0, 200),
+          body: `${booking.booking_number} · ${leg.date} ${leg.time} · ${bookingRouteText(updated, leg.kind)}`.slice(0, 200),
           url: `/kierowca?booking=${id}`, tag: `booking-${id}-${leg.kind}`,
           bookingId: id, eventKey: `admin-b2b-edit:${id}:${revision}:${driverId}`
         })

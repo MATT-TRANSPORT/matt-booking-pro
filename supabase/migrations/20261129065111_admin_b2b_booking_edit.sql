@@ -43,7 +43,7 @@ begin
     raise exception 'Administrator required' using errcode = '42501';
   end if;
   if p_clear_checkout is null or jsonb_typeof(p_patch) is distinct from 'object' or p_patch = '{}'::jsonb or
-     p_patch - array['service_type','pickup_address','airport_key','airport_label','travel_date','travel_time','return_date','return_time','passengers','vehicle_type','customer_name','phone','email','flight_number','return_flight_number','notes','return_driver_id','return_vehicle_id','company_pricing_terms_id','pricing_source','pricing_origin_address','pricing_distance_km','pricing_free_km','pricing_billable_km','pricing_extra_km_rate_net','price_net','vat_rate','price_gross','pricing_snapshot','base_price','extra_price','additional_stop_address','additional_stop_primary','additional_stop_return','additional_stop_primary_extra_km','additional_stop_return_extra_km','additional_stop_fee','additional_stop_extra_price','vat_price','total_price','distance_km'] <> '{}'::jsonb or coalesce(length(p_event), 0) = 0 then
+     p_patch - array['service_type','pickup_address','airport_key','airport_label','travel_date','travel_time','return_date','return_time','passengers','vehicle_type','customer_name','phone','email','company_employee_id','flight_number','return_flight_number','notes','return_driver_id','return_vehicle_id','company_pricing_terms_id','pricing_source','pricing_origin_address','pricing_distance_km','pricing_free_km','pricing_billable_km','pricing_extra_km_rate_net','price_net','vat_rate','price_gross','pricing_snapshot','base_price','extra_price','additional_stop_address','additional_stop_primary','additional_stop_return','additional_stop_primary_extra_km','additional_stop_return_extra_km','additional_stop_fee','additional_stop_extra_price','vat_price','total_price','distance_km'] <> '{}'::jsonb or coalesce(length(p_event), 0) = 0 then
     raise exception 'Invalid booking patch' using errcode = '22023';
   end if;
 
@@ -103,6 +103,7 @@ begin
     customer_name = proposed.customer_name,
     phone = proposed.phone,
     email = proposed.email,
+    company_employee_id = proposed.company_employee_id,
     flight_number = proposed.flight_number,
     return_flight_number = proposed.return_flight_number,
     notes = proposed.notes,

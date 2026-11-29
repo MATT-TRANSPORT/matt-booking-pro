@@ -26,9 +26,9 @@ function money(value: number) {
 }
 
 export function companyBookingMoney(booking: any) {
-  const vatRate = finite(booking?.vat_rate, 8);
   const source = String(booking?.pricing_source || "");
   const snapshot = booking?.pricing_snapshot || {};
+  const vatRate = finite(booking?.vat_rate ?? snapshot.vat_rate, 8);
   const basePrice = finite(snapshot?.base_price_net ?? booking?.base_price, 0);
   const extraPrice = finite(snapshot?.extra_price_net ?? booking?.extra_price, 0);
   const stopFee = finite(snapshot?.additional_stop_fee_net ?? booking?.additional_stop_fee, 0);
