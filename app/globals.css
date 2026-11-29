@@ -800,6 +800,7 @@
   margin:12px 0;
 }
 .dispatcher-scope button,
+.dispatcher-scope a,
 .booking-view-tabs a{
   border:1px solid var(--line);
   border-radius:999px;
@@ -812,11 +813,13 @@
   font-weight:800;
 }
 .dispatcher-scope button.active,
+.dispatcher-scope a.active,
 .booking-view-tabs a.active{
   border-color:var(--gold);
   color:var(--gold2);
   background:rgba(213,174,93,.08);
 }
+.dispatcher-scope{scroll-margin-top:16px}
 .dispatcher-scope button.danger{
   border-color:rgba(224,83,83,.45);
   color:#ffb8ba;
@@ -2732,3 +2735,236 @@
     margin-left:0;
   }
 }
+
+
+/* v5.2 Admin operational ergonomics: use one-screen summaries without hiding alerts. */
+.booking-language-switch{display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap;margin:10px 0 14px}
+.booking-language-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 9px;border-radius:9px;border:1px solid rgba(180,190,210,.4);background:rgba(255,255,255,.04);color:var(--text);cursor:pointer;font-size:11px;font-weight:800;line-height:1}
+.booking-language-button[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 1px rgba(213,174,93,.15) inset;background:rgba(213,174,93,.1)}
+.booking-language-button img{display:block;flex:none;width:28px;height:18px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.23)}
+.booking-language-button:hover,.booking-language-button:focus-visible{border-color:var(--gold2)}
+@media(max-width:440px){.booking-language-button{padding:6px 8px}.booking-language-switch{gap:6px}}
+
+/* Compact booking details — individual and corporate bookings share the controls. */
+.reservation-admin-compact{min-width:0}
+.reservation-admin-compact>div{min-width:0}
+.reservation-admin-compact .booking-detail-main{padding:18px}
+.reservation-admin-compact .booking-detail-main h2{margin:15px 0 10px}
+.reservation-admin-compact .detail-list>div{min-width:0}
+.reservation-admin-compact .detail-list strong{overflow-wrap:anywhere}
+.reservation-admin-compact .panel-collapsible-card{margin-top:12px;min-width:0;border-color:rgba(150,159,180,.25)}
+.reservation-admin-compact .panel-collapsible-summary{padding:12px 14px}
+.reservation-admin-compact .panel-collapsible-summary>span>strong{font-size:14px}
+.reservation-admin-compact .panel-collapsible-summary>span>small{font-size:11px;color:var(--muted)}
+.reservation-admin-compact .reservation-calendar-fold>.google-calendar-sync-card,
+.reservation-admin-compact .reservation-snapshot-fold>.card{margin:0!important;padding:12px 14px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none}
+.reservation-admin-compact .reservation-flight-fold>.flight-monitor-card{margin:0!important;padding:12px 14px;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+.reservation-admin-compact .reservation-flight-fold{margin:10px 0}
+.reservation-admin-compact .reservation-flight-fold .flight-monitor-head h2{font-size:19px}
+.reservation-admin-compact .reservation-calendar-fold .google-calendar-title h2,
+.reservation-admin-compact .reservation-snapshot-fold h2{font-size:18px}
+.reservation-admin-compact .booking-documents-compact{padding:13px 14px}
+.reservation-admin-compact .booking-documents-compact h2{font-size:18px;margin:0 0 8px}
+.reservation-admin-compact .booking-documents-compact>.muted{font-size:11px;margin:0 0 10px;line-height:1.4}
+.reservation-admin-compact .booking-documents-compact .detail-list>div{padding:8px 10px}
+.reservation-admin-compact .booking-documents-compact .btn{font-size:10px;min-height:32px;padding:7px 10px}
+.reservation-admin-compact .booking-documents-upload>summary{cursor:pointer;color:var(--gold2);font-weight:700;font-size:12px}
+.reservation-admin-compact .booking-documents-upload[open]>summary{margin-bottom:12px}
+.reservation-admin-compact .booking-documents-upload .grid{min-width:0}
+.reservation-is-b2b .booking-detail-main{background:linear-gradient(125deg,rgba(108,96,175,.085),rgba(20,24,31,.0) 55%),var(--panel);border-color:rgba(126,120,193,.38)}
+.reservation-is-b2b .reservation-title-row{border-bottom:1px solid rgba(126,120,193,.25);padding-bottom:12px}
+.reservation-is-b2b .booking-documents-compact{border-color:rgba(126,120,193,.3)}
+.reservation-is-private .booking-detail-main{background:var(--panel)}
+.booking-delete-notice{margin:12px 0;border:1px solid rgba(95,180,130,.45);border-radius:10px;background:rgba(70,150,103,.09);padding:11px 14px;color:#abeac3;font-weight:700;font-size:13px}
+
+/* Dispatcher: keep commands and status labels intact; use cards before table crushes text. */
+.dispatcher-scope,.ops-filters{max-width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:5px}
+.dispatcher-scope button,.ops-filters button{flex:none;white-space:nowrap}
+.dispatcher-desktop{max-width:100%;overflow-x:auto}
+.dispatcher-table{min-width:1280px}
+.dispatcher-table .dispatcher-status-next,
+.dispatcher-table .dispatcher-save,
+.dispatcher-table .dispatcher-quick-links a{white-space:nowrap}
+.dispatcher-table .dispatcher-leg-assignment{min-width:0}
+.dispatcher-table .dispatcher-leg-assignment select{width:100%;min-width:0}
+.dispatcher-table tr.dispatcher-b2b{background:rgba(116,103,181,.055)}
+.dispatcher-mobile-list .dispatcher-card.dispatcher-b2b{background:linear-gradient(110deg,rgba(116,103,181,.08),rgba(255,255,255,.015));border-color:rgba(146,135,197,.3)}
+@media(max-width:1440px){.dispatcher-desktop{display:none}.dispatcher-mobile-list{display:grid;gap:10px}.dispatcher-card{padding:14px;border:1px solid var(--line);border-left-width:5px;border-radius:14px;background:rgba(255,255,255,.02)}}
+@media(max-width:620px){.reservation-admin-compact .booking-detail-main{padding:13px}.reservation-admin-compact .panel-collapsible-summary{padding:12px}.dispatcher-scope{margin-left:-6px;margin-right:-6px;padding-left:6px;padding-right:6px}}
+
+/* Driver: display the amount explicitly, not just a generic payment label. */
+.driver-payment-copy{min-width:0;flex:1}
+.driver-payment-copy strong.driver-payment-due{font-size:20px;line-height:1.2;color:#f5cb72;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.driver-payment-copy strong.driver-payment-settlement{font-size:14px;color:#aee9c5;overflow-wrap:anywhere}
+.driver-payment-copy .driver-payment-price{color:#bbc5d4;font-size:12px;font-weight:650;letter-spacing:0}
+
+/* Visual cue for corporate bookings on both archive layouts. */
+.booking-archive-table tr.booking-b2b{background:rgba(116,103,181,.06)}
+.booking-mobile-list .mobile-data-card.booking-b2b{background:linear-gradient(110deg,rgba(116,103,181,.09),rgba(255,255,255,.015));border-color:rgba(146,135,197,.34)}
+
+/* MATT Dispatcher v5.2.1 — responsive operational cards.
+   Earlier table min-width:1280 overflowed inside the 1220px .container.
+   Use readable trip cards for normal laptops; wide screens keep the full table. */
+main.container.dispatcher-page{max-width:1760px}
+.dispatcher-page .dispatcher-desktop{display:none}
+.dispatcher-page .dispatcher-mobile-list{display:grid;gap:12px;min-width:0}
+.dispatcher-page .dispatcher-trip-card{
+  display:grid;gap:12px;min-width:0;width:100%;max-width:100%;
+  padding:16px 18px;border:1px solid var(--line);border-left:5px solid var(--line);
+  border-radius:15px;background:#171c26;box-sizing:border-box;
+}
+.dispatcher-page .dispatcher-trip-card.stage-pending{border-left-color:#d5ae5d}
+.dispatcher-page .dispatcher-trip-card.stage-confirmed{border-left-color:#4f8fe8}
+.dispatcher-page .dispatcher-trip-card.stage-assigned{border-left-color:#7767dc}
+.dispatcher-page .dispatcher-trip-card.stage-progress{border-left-color:#e79a43}
+.dispatcher-page .dispatcher-trip-card.dispatcher-b2b{
+  background:linear-gradient(125deg,rgba(116,103,181,.08),rgba(21,26,35,.99) 65%);
+  border-color:rgba(146,135,197,.27);border-left-color:#7767dc;
+}
+.dispatcher-page .dispatcher-trip-header{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  flex-wrap:wrap;gap:10px 20px;min-width:0;
+  padding-bottom:12px;border-bottom:1px solid rgba(147,161,186,.2);
+}
+.dispatcher-page .dispatcher-trip-identity{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;flex:1}
+.dispatcher-page .dispatcher-trip-number{font-size:15px;font-weight:850;color:var(--gold2);text-decoration:none;overflow-wrap:anywhere}
+.dispatcher-page .dispatcher-trip-status{display:grid;justify-items:end;gap:5px;min-width:0}
+.dispatcher-page .dispatcher-trip-status .dispatcher-payment-summary{margin:0!important;justify-content:flex-end;max-width:100%}
+.dispatcher-page .dispatcher-trip-status .status{max-width:100%;white-space:normal;text-align:center;overflow-wrap:normal}
+.dispatcher-page .dispatcher-trip-overview{
+  display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);
+  gap:12px;min-width:0
+}
+.dispatcher-page .dispatcher-trip-overview>section{min-width:0;margin:0}
+.dispatcher-page .dispatcher-trip-dates,
+.dispatcher-page .dispatcher-trip-route{
+  padding:12px;border-radius:11px;border:1px solid rgba(147,161,186,.18);
+  background:rgba(255,255,255,.015)
+}
+.dispatcher-page .dispatcher-trip-card h3{
+  margin:0 0 9px;font-size:11px;line-height:1.3;font-weight:900;
+  letter-spacing:.055em;text-transform:uppercase;color:#d0b16b
+}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:8px;min-width:0;max-width:100%
+}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div{
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 9px;
+  min-width:0;padding:9px 10px;border:1px solid rgba(147,161,186,.22);
+  border-radius:9px;background:rgba(255,255,255,.02)
+}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div.next{
+  border-color:rgba(213,174,93,.4);background:rgba(213,174,93,.065)
+}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div span{font-size:10px}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div strong{font-size:12px;text-align:right}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div b{
+  grid-column:1/-1;font-size:17px;white-space:normal;overflow-wrap:normal
+}
+.dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list>div small{grid-column:1/-1}
+.dispatcher-page .dispatcher-trip-route{display:flex;flex-direction:column;gap:5px}
+.dispatcher-page .dispatcher-trip-route strong{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.dispatcher-page .dispatcher-trip-route>span{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.dispatcher-page .dispatcher-trip-phone{font-size:12px;color:var(--gold2);width:max-content;max-width:100%}
+.dispatcher-page .dispatcher-trip-route .dispatcher-flight-stack{margin-top:4px;max-width:100%;min-width:0}
+.dispatcher-page .dispatcher-trip-route .flight-chip{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.dispatcher-page .dispatcher-trip-crew{min-width:0}
+.dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignments{display:grid;gap:10px}
+.dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment{
+  display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);
+  align-items:center;gap:12px;min-width:0;padding:11px 12px;
+  border-radius:11px;background:rgba(255,255,255,.027)
+}
+.dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment.return{
+  background:rgba(213,174,93,.045);border-color:rgba(213,174,93,.3)
+}
+.dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment strong{
+  min-width:0;font-size:12px;white-space:nowrap
+}
+.dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment select{
+  width:100%;max-width:100%;min-width:0;
+  padding:10px 28px 10px 12px;font-size:13px;line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.dispatcher-page .dispatcher-trip-footer{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:10px 16px;min-width:0;
+  padding-top:12px;border-top:1px solid rgba(147,161,186,.2)
+}
+.dispatcher-page .dispatcher-trip-footer .dispatcher-mobile-actions{
+  display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0;min-width:0
+}
+.dispatcher-page .dispatcher-trip-footer .dispatcher-mobile-actions>.btn,
+.dispatcher-page .dispatcher-trip-footer .dispatcher-status-next{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;
+  width:auto;max-width:100%;min-height:38px;margin:0;
+  padding:9px 14px;font-size:11px;line-height:1.3;
+  font-weight:800;white-space:normal;text-align:center
+}
+.dispatcher-page .dispatcher-trip-footer .dispatcher-quick-links{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0
+}
+.dispatcher-page .dispatcher-trip-footer .dispatcher-quick-links a{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:38px;padding:8px 12px;font-size:11px;line-height:1.2;
+  white-space:nowrap
+}
+@media(max-width:960px){
+  .dispatcher-page .dispatcher-trip-overview{grid-template-columns:minmax(0,1fr)}
+  .dispatcher-page .dispatcher-trip-dates .dispatcher-leg-list{
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr))
+  }
+}
+@media(max-width:650px){
+  .dispatcher-page .dispatcher-trip-card{padding:12px;gap:10px}
+  .dispatcher-page .dispatcher-trip-status{justify-items:start}
+  .dispatcher-page .dispatcher-trip-status .dispatcher-payment-summary{justify-content:flex-start}
+  .dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px
+  }
+  .dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment strong{grid-column:1/-1}
+  .dispatcher-page .dispatcher-trip-footer .dispatcher-mobile-actions,
+  .dispatcher-page .dispatcher-trip-footer .dispatcher-quick-links{width:100%}
+  .dispatcher-page .dispatcher-trip-footer .dispatcher-mobile-actions>*{flex:1 1 130px!important}
+}
+@media(max-width:390px){
+  .dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment{
+    grid-template-columns:minmax(0,1fr)
+  }
+  .dispatcher-page .dispatcher-trip-crew .dispatcher-leg-assignment strong{grid-column:1}
+  .dispatcher-page .dispatcher-trip-footer .dispatcher-quick-links a{flex:1}
+}
+/* Render the multi-column table only on genuinely wide desktop screens. */
+@media(min-width:1841px){
+  .dispatcher-page .dispatcher-desktop{display:block}
+  .dispatcher-page .dispatcher-mobile-list{display:none}
+  .dispatcher-page .dispatcher-table{min-width:1480px}
+}
+
+/* MATT Driver: compact installation launcher next to the driver name. */
+.driver-title-row{display:flex;align-items:center;gap:12px;position:relative;min-width:0}
+.driver-title-row h1{min-width:0;overflow-wrap:anywhere}
+.driver-install-menu{flex:none}
+.driver-install-menu summary{list-style:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid rgba(213,174,93,.5);border-radius:12px;background:rgba(213,174,93,.08);cursor:pointer;font-size:23px}
+.driver-install-menu summary::-webkit-details-marker{display:none}
+.driver-install-menu summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.driver-install-menu-content{position:absolute;left:0;top:calc(100% + 10px);z-index:40;width:min(440px,calc(100vw - 40px));max-height:min(70vh,560px);overflow-y:auto;box-shadow:0 14px 30px rgba(0,0,0,.5);border-radius:18px}
+.driver-install-menu-content .driver-app-controls{margin:0;align-items:stretch;flex-direction:column}
+.driver-install-menu-content .driver-app-control-actions{justify-content:flex-start}
+.driver-booking-ref{display:block;margin-top:2px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.driver-trip-top>div:first-child{flex:1;min-width:0}
+.driver-trip-top .driver-pro-flight-box{max-width:100%;min-width:0;margin:12px 0 4px}
+.driver-trip-top .driver-pro-flight-box .flight-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .driver-title-row{gap:8px}
+ .driver-install-menu-content{width:calc(100vw - 38px)}
+ .driver-trip-top>div:first-child{width:100%}
+}
+
+
+/* Completed journey with an outstanding online payment */
+.status.completed_online_unpaid,.dispatcher-scope a.danger{background:rgba(220,75,65,.16);border:1px solid rgba(235,95,85,.65);color:#ffaaa4;font-weight:900}
+.company-unpaid-online-alert{margin:12px 0 0;padding:12px 14px;border:1px solid rgba(235,95,85,.65);border-radius:10px;background:rgba(220,75,65,.12);color:#ffaaa4;font-weight:800}
+
+.dispatcher-unpaid-online-alert{display:block;margin:14px 0;padding:14px 16px;border:1px solid rgba(235,95,85,.7);border-radius:12px;background:rgba(220,75,65,.15);color:#ffaaa4;font-weight:900;text-align:center}

@@ -29,6 +29,13 @@ export function onlinePaymentEligible(booking: any) {
   return booking.payment_method === "employee_payment";
 }
 
+/** A completed journey that was explicitly configured for online payment but is still unpaid. */
+export function isCompletedOnlineUnpaid(booking: any) {
+  if (!booking || String(booking.status || "").toLowerCase() !== "completed") return false;
+  if (!onlinePaymentEligible(booking)) return false;
+  return ["pending", "failed", "review"].includes(String(booking.payment_status || "pending").toLowerCase());
+}
+
 export const PAYMENT_ALLOWED_BOOKING_STATUSES = [
   "confirmed",
   "assigned",
@@ -66,10 +73,18 @@ export function appBaseUrl() {
 
 export function stablePaymentUrl(booking: any) {
   if (!booking?.customer_access_token) return null;
-
-  return withCustomerLocale(`${appBaseUrl()}/rezerwacja/${encodeURIComponent(booking.customer_access_token)}?pay=1`, booking.customer_locale);
+  const company = Boolean(booking.company_id && booking.payment_method === "employee_payment");
+  const route = company ? "platnosc" : "rezerwacja";
+  const suffix = company ? "" : "?pay=1";
+  return withCustomerLocale(
+    `${appBaseUrl()}/${route}/${encodeURIComponent(booking.customer_access_token)}${suffix}`,
+    booking.customer_locale
+  );
 }
 
 export function visiblePaymentUrl(booking: any) {
-  return booking?.payment_link || stablePaymentUrl(booking);
+  const link = String(booking?.payment_link || "").trim();
+  // Direct Stripe Checkout links expire; only MATT links are durable.
+  if (link && !/^https?:\/\/checkout\.stripe\.com\//i.test(link)) return link;
+  return stablePaymentUrl(booking);
 }

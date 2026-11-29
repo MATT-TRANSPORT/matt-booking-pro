@@ -5,8 +5,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMattEmail } from "@/lib/email";
-import { expireCheckoutSession } from "@/lib/stripeServer";
+import { expireCheckoutSession, expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncBookingCalendar } from "@/lib/googleCalendar";
+import { quoteWithSavedBillingLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { sendDriverPush, sendAdminPush } from "@/lib/pushServer";
 
@@ -204,7 +205,8 @@ export async function POST(
         pickupAddress: current.pickup_address,
         airportKey: current.airport_key,
         vehicleType: current.vehicle_type,
-        serviceType: current.service_type
+        serviceType: current.service_type,
+        routeStops: current.pricing_snapshot?.route_stops ?? {outbound:current.additional_stop_primary && current.additional_stop_address ? [current.additional_stop_address] : [],inbound:current.additional_stop_return && current.additional_stop_address ? [current.additional_stop_address] : []}
       });
     } catch (error) {
       return json(
@@ -283,7 +285,7 @@ export async function POST(
     return json({ error: "Nieznana operacja." }, { status: 400 });
   }
 
-  if (["paid", "review"].includes(current.payment_status)) {
+  if (["paid", "review", "refunded"].includes(current.payment_status) || current.payment_paid_at || current.payment_intent_id) {
     return json(
       { error: "Rezerwacji z zaksięgowaną lub weryfikowaną płatnością nie można edytować w portalu firmy. Skontaktuj się z MATT TRANSPORT." },
       { status: 409 }
@@ -296,6 +298,12 @@ export async function POST(
       { status: 409 }
     );
   }
+
+  const paymentMethod = body.paymentMethod ?? current.payment_method;
+  if (body.paymentMethod !== undefined && !["company_transfer", "employee_payment"].includes(body.paymentMethod)) {
+    return json({ error: "Nieprawidłowy sposób płatności." }, { status: 400 });
+  }
+  const paymentMethodChanged = paymentMethod !== current.payment_method;
 
   const vehicle = body.vehicleType === "bus" ? "bus" : "car";
   const serviceType = body.serviceType || current.service_type;
@@ -321,6 +329,8 @@ export async function POST(
       vehicleType: vehicle,
       serviceType,
       termsId: current.company_pricing_terms_id || null,
+      routeStops: current.pricing_snapshot?.route_stops ? {...current.pricing_snapshot.route_stops,inbound:serviceType==="roundtrip" ? current.pricing_snapshot.route_stops.inbound : []} : undefined,
+      additionalStopAddress: current.additional_stop_address, additionalStopPrimary: current.additional_stop_primary, additionalStopReturn: current.additional_stop_return,
       allowInactiveAirport: true
     });
   } catch (error) {
@@ -330,6 +340,12 @@ export async function POST(
     );
   }
 
+  try {
+    quote = quoteWithSavedBillingLines(quote, current.pricing_snapshot);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Sprawdź pozycje rozliczeniowe rezerwacji." }, { status: 400 });
+  }
+
   const changes: string[] = [];
   const compare = (label: string, oldV: any, newV: any) => {
     if (String(oldV ?? "") !== String(newV ?? "")) {
@@ -337,6 +353,10 @@ export async function POST(
     }
   };
 
+  if (paymentMethodChanged) {
+    const label = (method: string) => method === "employee_payment" ? "Płatność online firmy" : "Przelew firmowy";
+    changes.push(`sposób płatności: ${label(current.payment_method)} → ${label(paymentMethod)}; wymaga ponownego potwierdzenia MATT TRANSPORT`);
+  }
   compare("adres", current.pickup_address, address);
   compare("data", current.travel_date, body.travelDate);
   compare("godzina", String(current.travel_time ?? "").slice(0, 5), String(body.travelTime ?? "").slice(0, 5));
@@ -352,6 +372,7 @@ export async function POST(
   }
 
   const materialChange =
+    paymentMethodChanged ||
     String(current.pickup_address ?? "") !== address ||
     String(current.travel_date ?? "") !== String(body.travelDate ?? "") ||
     String(current.travel_time ?? "").slice(0, 5) !== String(body.travelTime ?? "").slice(0, 5) ||
@@ -364,12 +385,17 @@ export async function POST(
     Math.round(oldGross * 100) !== Math.round(quote.gross * 100);
 
   if (materialChange) {
-    await expireCheckoutSession(current.payment_checkout_session_id);
+    try {
+      await expireCheckoutSessionForChange(current.payment_checkout_session_id);
+    } catch {
+      return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
+    }
   }
 
   const { data, error } = await admin
     .from("bookings")
     .update({
+      payment_method: paymentMethod,
       service_type: serviceType,
       pickup_address: address,
       airport_key: quote.airportKey,
@@ -390,6 +416,7 @@ export async function POST(
         : current.status,
       ...(materialChange
         ? {
+            payment_link: null,
             payment_status: "pending",
             payment_provider: null,
             payment_checkout_session_id: null,
@@ -403,11 +430,13 @@ export async function POST(
       updated_at: new Date().toISOString()
     })
     .eq("id", id)
+    .eq("company_id", membership.company_id)
+    .eq("updated_at", current.updated_at)
     .select("*")
     .single();
 
   if (error || !data) {
-    return json({ error: error?.message || "Błąd zapisu." }, { status: 500 });
+    return json({ error: "Rezerwacja została zmieniona. Odśwież stronę i spróbuj ponownie." }, { status: 409 });
   }
 
   await admin.from("booking_history").insert({
@@ -425,6 +454,19 @@ export async function POST(
       url: `/panel/rezerwacje/${data.id}`,
       tag: `admin-company-edit-${data.id}-${data.updated_at}`
     }).catch((pushError) => console.error("Admin push po edycji B2B:", pushError));
+  }
+
+  if (paymentMethodChanged) {
+    try {
+      const label = (method: string) => method === "employee_payment" ? "Płatność online firmy" : "Przelew firmowy";
+      await sendMattEmail({
+        to: "kontakt@matt-transport.pl",
+        subject: `B2B · ZMIANA PŁATNOŚCI DO POTWIERDZENIA · ${data.booking_number}`,
+        html: htmlUpdate(data.booking_number, `Firma zgłosiła zmianę: ${label(current.payment_method)} → ${label(paymentMethod)}. Rezerwacja oczekuje na ponowne potwierdzenie w panelu MATT TRANSPORT.`)
+      });
+    } catch (error) {
+      console.error("Admin email after B2B payment method change:", error);
+    }
   }
 
   if (current.driver_id && changes.length) {

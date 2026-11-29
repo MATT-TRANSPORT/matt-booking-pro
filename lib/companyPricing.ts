@@ -1,6 +1,7 @@
 import { getAirportPricing } from "@/lib/airportPricingServer";
-import { calculateAdditionalStopDetour } from "@/lib/additionalStopServer";
-import { ADDITIONAL_STOP_FEE_B2B_NET, additionalStopDirectionCount } from "@/lib/additionalStopConfig";
+import { quoteMultiStopRoute } from "@/lib/multiStopRoutes";
+import { normalizeRouteStops } from "@/lib/routeDetourPolicy";
+import { ADDITIONAL_STOP_FEE_B2B_NET } from "@/lib/additionalStopConfig";
 
 export const B2B_VAT_RATE = 8;
 
@@ -23,6 +24,9 @@ export type CompanyQuote = {
   basePriceNet: number;
   extraPriceNet: number;
   additionalStopAddress: string | null;
+  routeStops?: { outbound: string[]; inbound: string[] };
+  routeBaselineKm?: number;
+  routeActualKm?: number;
   additionalStopPrimary: boolean;
   additionalStopReturn: boolean;
   additionalStopPrimaryExtraKm: number;
@@ -184,6 +188,7 @@ export async function calculateCompanyQuote(
     serviceType: string;
     termsId?: string | null;
     additionalStopAddress?: string | null;
+    routeStops?: { outbound?: string[]; inbound?: string[] };
     additionalStopPrimary?: boolean;
     additionalStopReturn?: boolean;
     allowInactiveAirport?: boolean;
@@ -209,12 +214,7 @@ export async function calculateCompanyQuote(
   });
 
   const originAddress = String(terms.pricing_origin_address || "").trim();
-
-  if (!originAddress || originAddress === "UZUPEŁNIJ SIEDZIBĘ KONTRAHENTA") {
-    throw new Error(
-      "Brak siedziby kontrahenta do kalkulacji B2B. Administrator MATT musi uzupełnić Warunki handlowe firmy."
-    );
-  }
+  if (!originAddress) throw new Error("Brak adresu siedziby firmy w warunkach handlowych. Uzupełnij adres bazowy B2B przed wyceną.");
 
   const pickupAddress = String(input.pickupAddress || "").trim();
   if (!pickupAddress) throw new Error("Podaj adres pasażera.");
@@ -229,14 +229,24 @@ export async function calculateCompanyQuote(
     : "to_airport";
 
   const multiplier = serviceType === "roundtrip" ? 2 : 1;
-  const distanceKm = await shortestDrivingDistanceKm(
-    originAddress,
-    pickupAddress
-  );
 
-  const freeKm = km(Number(terms.free_km ?? 40));
-  const billableKm = km(Math.max(0, distanceKm - freeKm));
-  const extraKmRateNet = money(Number(terms.extra_km_rate_net ?? 2.4));
+  const freeKm = Math.max(0, Number(terms.free_km ?? 0));
+  // Legacy single stops are converted before pricing, so every path uses the same engine.
+  const routeStops = {
+    outbound: normalizeRouteStops(input.routeStops?.outbound ?? (input.additionalStopAddress && (serviceType !== "roundtrip" || input.additionalStopPrimary) ? [input.additionalStopAddress] : [])),
+    inbound: normalizeRouteStops(input.routeStops?.inbound ?? (input.additionalStopAddress && serviceType === "roundtrip" && input.additionalStopReturn ? [input.additionalStopAddress] : []))
+  };
+  const multiStopRoute = await quoteMultiStopRoute({
+    baseAddress: originAddress, pickupAddress, airportAddress: airport.routeAddress,
+    serviceType: serviceType as "to_airport" | "from_airport" | "roundtrip",
+    outboundStops: routeStops.outbound, inboundStops: routeStops.inbound
+  });
+  // B2B distance policy: compare the complete route from the company HQ
+  // with the same route including passenger pickup and ordered stops.
+  // The contract allowance applies to the aggregate detour, not to HQ->pickup.
+  const distanceKm = km(multiStopRoute.outbound.actualKm + multiStopRoute.inbound.actualKm);
+  const billableKm = km(Math.max(0, multiStopRoute.totalDetourKm - freeKm));
+  const extraKmRateNet = Math.max(0, Number(terms.extra_km_rate_net ?? 2.4));
 
   let customPrice: any = null;
 
@@ -276,31 +286,14 @@ export async function calculateCompanyQuote(
   );
   const basePriceNet = money(baseOneWayNet * multiplier);
   const extraPriceNet = money(
-    billableKm * extraKmRateNet * multiplier
+    billableKm * extraKmRateNet
   );
 
-  const additionalStopAddress = String(input.additionalStopAddress || "").trim();
-  const additionalStopPrimary = Boolean(additionalStopAddress && input.additionalStopPrimary);
-  const additionalStopReturn = Boolean(
-    additionalStopAddress && serviceType === "roundtrip" && input.additionalStopReturn
-  );
-  const additionalStop = await calculateAdditionalStopDetour({
-    serviceType,
-    pickupAddress,
-    airportKey: input.airportKey,
-    stopAddress: additionalStopAddress,
-    primary: additionalStopPrimary,
-    returnLeg: additionalStopReturn,
-    // W B2B objazd liczymy względem normalnej trasy z siedziby kontrahenta
-    // do lotniska. Jeżeli dodatkowy adres leży na tej trasie, dopłata km = 0.
-    routeBaseAddress: originAddress,
-    airportAddress: airport.routeAddress
-  });
-  const additionalStopCount = additionalStopDirectionCount({
-    serviceType,
-    primary: additionalStop.primary,
-    returnLeg: additionalStop.returnLeg
-  });
+  const additionalStop = {
+    stopAddress: null, primary: false, returnLeg: false,
+    primaryExtraKm: 0, returnExtraKm: 0, totalExtraKm: 0
+  };
+  const additionalStopCount = multiStopRoute.chargedStopVisits;
   const additionalStopFeeNet = money(additionalStopCount * ADDITIONAL_STOP_FEE_B2B_NET);
   const additionalStopExtraPriceNet = money(additionalStop.totalExtraKm * extraKmRateNet);
   const net = money(basePriceNet + extraPriceNet + additionalStopFeeNet + additionalStopExtraPriceNet);
@@ -311,7 +304,8 @@ export async function calculateCompanyQuote(
     terms.legacy ? "legacy" : hasCustom ? "custom" : "standard";
 
   const snapshot = {
-    version: 1,
+    version: 4,
+    ...(multiStopRoute ? { route_stops: routeStops, route_baseline_km: multiStopRoute.outbound.baselineKm + multiStopRoute.inbound.baselineKm, route_actual_km: multiStopRoute.outbound.actualKm + multiStopRoute.inbound.actualKm, route_detour_km: multiStopRoute.totalDetourKm } : {}),
     terms_id: terms.id,
     effective_from: terms.effective_from,
     pricing_source: pricingSource,
@@ -324,6 +318,7 @@ export async function calculateCompanyQuote(
     multiplier,
     distance_km: distanceKm,
     free_km: freeKm,
+    route_detour_km: multiStopRoute.totalDetourKm,
     billable_km: billableKm,
     extra_km_rate_net: extraKmRateNet,
     base_one_way_net: baseOneWayNet,
@@ -363,6 +358,7 @@ export async function calculateCompanyQuote(
     basePriceNet,
     extraPriceNet,
     additionalStopAddress: additionalStop.stopAddress,
+    ...(routeStops ? { routeStops, routeBaselineKm: multiStopRoute!.outbound.baselineKm + multiStopRoute!.inbound.baselineKm, routeActualKm: multiStopRoute!.outbound.actualKm + multiStopRoute!.inbound.actualKm } : {}),
     additionalStopPrimary: additionalStop.primary,
     additionalStopReturn: additionalStop.returnLeg,
     additionalStopPrimaryExtraKm: additionalStop.primaryExtraKm,

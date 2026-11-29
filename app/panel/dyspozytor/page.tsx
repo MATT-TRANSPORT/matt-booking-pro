@@ -8,12 +8,17 @@ import FlightAlertBadge from "@/components/FlightAlertBadge";
 import { statusPl } from "@/lib/status";
 import { bookingHasReturnLeg, sortBookingsChronologically } from "@/lib/bookingOps";
 import { bookingRouteText } from "@/lib/bookingRoute";
+import { isCompletedOnlineUnpaid } from "@/lib/payment";
 
-type DispatcherView = "active" | "all" | "completed" | "cancelled";
+type DispatcherView = "active" | "all" | "completed" | "cancelled" | "unpaid_online";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view = "active" } = await searchParams;
-  const selectedView: DispatcherView = ["all", "completed", "cancelled"].includes(view)
+type DispatcherScope = "all" | "next3h" | "today" | "tomorrow" | "7d" | "overdue";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ view?: string; scope?: string }> }) {
+  const { view = "active", scope = "all" } = await searchParams;
+  const allowedScopes: DispatcherScope[] = ["all", "next3h", "today", "tomorrow", "7d", "overdue"];
+  const initialScope: DispatcherScope = allowedScopes.includes(scope as DispatcherScope) ? scope as DispatcherScope : "all";
+  const selectedView: DispatcherView = ["all", "completed", "cancelled", "unpaid_online"].includes(view)
     ? (view as DispatcherView)
     : "active";
 
@@ -25,6 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   if (selectedView === "active") bookingsQuery = bookingsQuery.not("status", "in", "(completed,cancelled)");
   if (selectedView === "completed") bookingsQuery = bookingsQuery.eq("status", "completed");
   if (selectedView === "cancelled") bookingsQuery = bookingsQuery.eq("status", "cancelled");
+  if (selectedView === "unpaid_online") bookingsQuery = bookingsQuery.eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment");
 
   const [
     { data: bookings, error: bookingsError },
@@ -43,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
       .limit(20)
   ]);
 
-  const bookingRows = bookings ?? [];
+  const bookingRows = (bookings ?? []).filter((b: any) => selectedView !== "unpaid_online" || isCompletedOnlineUnpaid(b));
   const bookingIds = bookingRows.map((b: any) => b.id);
   let flightRows: any[] = [];
   let alertRows: any[] = [];
@@ -76,6 +82,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
     if (!current || rank > currentRank) alertByBookingLeg.set(key, alert);
   }
 
+  const { data: unpaidOnlineCandidates } = await s.from("bookings").select("id,company_id,payment_method,online_payment_requested,payment_status,status").eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment").limit(2000);
+  const unpaidOnlineCount = (unpaidOnlineCandidates ?? []).filter(isCompletedOnlineUnpaid).length;
+
   const { data: lastRun } = await s.from("flight_monitor_runs").select("*").order("started_at", { ascending: false }).limit(1).maybeSingle();
 
   const bookingsWithFlights = sortBookingsChronologically(bookingRows.map((b: any) => ({
@@ -92,18 +101,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
     ? "Anulowane przejazdy"
     : "Wszystkie przejazdy";
 
-  return <main className="container">
+  return <main className="container dispatcher-page">
     <span className="badge">MATT DISPATCHER PRO</span>
     <h1>Plan kursów</h1>
     <p className="muted">Główne miejsce do obsługi wszystkich przejazdów. Najbliższe kursy, obsada, konflikty i realne alerty lotnicze są w jednym widoku.</p>
     <PanelNav />
-
-    <div className="dispatcher-archive-tabs">
-      <a className={selectedView === "active" ? "active" : ""} href="/panel/dyspozytor">PLAN BIEŻĄCY</a>
-      <a className={selectedView === "all" ? "active" : ""} href="/panel/dyspozytor?view=all">WSZYSTKIE</a>
-      <a className={selectedView === "completed" ? "active" : ""} href="/panel/dyspozytor?view=completed">✓ ZAKOŃCZONE</a>
-      <a className={selectedView === "cancelled" ? "active" : ""} href="/panel/dyspozytor?view=cancelled">✕ ANULOWANE</a>
-    </div>
 
     {selectedView === "active" && (weddings ?? []).length > 0 && (
       <details className="dispatcher-wedding-strip card">
@@ -134,8 +136,31 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
       <span className="muted">AirLabs · cache 20 min · maks. 8 zapytań na jedno zbiorcze odświeżenie</span>
     </div>
 
-    {selectedView === "active" ? <DispatcherClient bookings={bookingsWithFlights} drivers={drivers ?? []} vehicles={vehicles ?? []} seenNewIds={(reads ?? []).map((row: any) => row.booking_id)} readStateUnavailable={Boolean(readsError)} /> :
-      <ReadOnlyDispatcherList bookings={bookingsWithFlights} title={readOnlyTitle} />}
+    {unpaidOnlineCount > 0 && <a className="dispatcher-unpaid-online-alert" href="/panel/dyspozytor?view=unpaid_online#kursy" role="alert">⚠ ZAKOŃCZONE – NIEOPŁACONE ONLINE · {unpaidOnlineCount} · OTWÓRZ LISTĘ →</a>}
+
+    {selectedView === "active" ? (
+      <DispatcherClient bookings={bookingsWithFlights} drivers={drivers ?? []} vehicles={vehicles ?? []}
+        seenNewIds={(reads ?? []).map((row: any) => row.booking_id)}
+        readStateUnavailable={Boolean(readsError)} initialScope={initialScope} />
+    ) : (
+      <>
+        <nav className="dispatcher-scope" id="kursy" aria-label="Filtry planu kursów">
+          <a href="/panel/dyspozytor#kursy">WSZYSTKIE AKTUALNE</a>
+          <a href="/panel/dyspozytor?scope=next3h#kursy">⏱ NASTĘPNE 3 H</a>
+          <a href="/panel/dyspozytor?scope=today#kursy">DZISIAJ</a>
+          <a href="/panel/dyspozytor?scope=tomorrow#kursy">JUTRO</a>
+          <a href="/panel/dyspozytor?scope=7d#kursy">7 DNI</a>
+          <a href="/panel/dyspozytor?scope=overdue#kursy">⚠ TERMIN MINĄŁ</a>
+          <a className={selectedView === "unpaid_online" ? "active danger" : unpaidOnlineCount ? "danger" : ""} aria-current={selectedView === "unpaid_online" ? "page" : undefined}
+            href="/panel/dyspozytor?view=unpaid_online#kursy">⚠ ZAKOŃCZONE – NIEOPŁACONE ONLINE ({unpaidOnlineCount})</a>
+          <a className={selectedView === "completed" ? "active" : ""} aria-current={selectedView === "completed" ? "page" : undefined}
+            href="/panel/dyspozytor?view=completed#kursy">✓ ZAKOŃCZONE</a>
+          <a className={selectedView === "cancelled" ? "active" : ""} aria-current={selectedView === "cancelled" ? "page" : undefined}
+            href="/panel/dyspozytor?view=cancelled#kursy">✕ ANULOWANE</a>
+        </nav>
+        <ReadOnlyDispatcherList bookings={bookingsWithFlights} title={readOnlyTitle} />
+      </>
+    )}
   </main>;
 }
 
@@ -163,7 +188,7 @@ function ReadOnlyDispatcherList({ bookings, title }: { bookings: any[]; title: s
                 {b.return_flight_number && <div className="dispatcher-return-flight"><small>POWRÓT</small><FlightStatusBadge flight={b.returnFlight} flightNumber={b.return_flight_number} compact={false} />{b.returnFlightAlert && <FlightAlertBadge alert={b.returnFlightAlert} compact />}</div>}
               </div>
             </div>
-            <div className="dashboard-feed-meta"><span className={`status ${b.status}`}>{statusPl(b.status)}</span><a className="btn secondary" href={`/panel/rezerwacje/${b.id}`}>OTWÓRZ</a></div>
+            <div className="dashboard-feed-meta"><span className={`status ${isCompletedOnlineUnpaid(b) ? "completed_online_unpaid" : b.status}`}>{statusPl(isCompletedOnlineUnpaid(b) ? "completed_online_unpaid" : b.status)}</span><a className="btn secondary" href={`/panel/rezerwacje/${b.id}`}>OTWÓRZ</a></div>
           </article>;
         })}
       </div>}

@@ -7,10 +7,10 @@ const Module=require('node:module');
 const ts=require('typescript');
 const {randomUUID}=require('node:crypto');
 const root=path.resolve(__dirname,'..');
-let writes=[],emails=[],adminAccess=0;
-let repeatSource=null, expiredSessions=[];
+let writes=[],emails=[],adminAccess=0,afterCallbacks=[];
+let repeatSource=null, expiredSessions=[], strictExpiryFails=false;
 const allRecords=[];
-function reset(){writes=[];emails=[];adminAccess=0;expiredSessions=[]}
+function reset(){writes=[];emails=[];adminAccess=0;afterCallbacks=[];expiredSessions=[];strictExpiryFails=false}
 function query(table){
  let insert,update;
  const q={select(){return q},eq(){return q},limit(){return q},order(){return q},single(){return q},maybeSingle(){return q},insert(value){insert=value;return q},update(value){update=value;return q},
@@ -25,14 +25,19 @@ function query(table){
 const admin={from:query};
 const originalLoad=Module._load;
 Module._load=function(id,parent,isMain){
+ if(id==='next/server')return {NextResponse:{json:(body,init={})=>new Response(JSON.stringify(body),{status:init.status||200,headers:{'content-type':'application/json'}})},after:callback=>{afterCallbacks.push(callback)}};
  if(id==='@/lib/supabase/admin')return {createAdminClient:()=>{adminAccess++;return admin}};
  if(id==='@/lib/supabase/server')return {createClient:async()=>({from:query,auth:{getUser:async()=>({data:{user:{id:'test-user',email:'company@example.invalid'}}})}})};
- if(id==='@/lib/stripeServer')return {expireCheckoutSession:async id=>{expiredSessions.push(id)}};
+ if(id==='@/lib/stripeServer')return {expireCheckoutSession:async id=>{expiredSessions.push(id)},expireCheckoutSessionForChange:async id=>{if(strictExpiryFails)throw new Error("Stripe unavailable");expiredSessions.push(id)}};
  if(id==='@/lib/googleCalendar')return {syncBookingCalendar:async()=>{}};
  if(id==='@/lib/email')return {sendMattEmail:async value=>{emails.push(value);return {sent:false,skipped:true}}};
  if(id==='@/lib/adminNotifications')return {sendNewBookingAdminPush:async()=>({sent:0,skipped:true}),sendNewWeddingAdminPush:async()=>({sent:0,skipped:true})};
  if(id==='@/lib/customerNotifications')return {sendBookingNotification:async()=>({sent:false,skipped:true})};
  if(id==='@/lib/pushServer')return {sendAdminPush:async()=>({sent:0,skipped:true}),sendDriverPush:async()=>({sent:0,skipped:true})};
+ if(id==='@/lib/multiStopRoutes')return {...require(path.join(root,'lib/multiStopRoutes.ts')),quoteMultiStopRoute:async i=>{
+  const leg=stops=>({stops,baselineKm:100,actualKm:100+stops.length*3,detourKm:stops.length*3});
+  const a=i.outboundStops||[],b=i.inboundStops||[];return {outbound:leg(a),inbound:leg(b),totalDetourKm:3*(a.length+b.length),chargedStopVisits:a.length+b.length};
+ }};
  if(id==='@/lib/routesServer')return {shortestDrivingRouteKm:async()=>({distanceKm:120})};
  if(id==='@/lib/companyPricing')return {calculateCompanyQuote:async(_admin,input)=>({serviceType:input.serviceType,airportKey:input.airportKey,airportLabel:'Katowice-Pyrzowice',vehicleType:input.vehicleType,defaultPaymentMethod:'company_transfer',net:800,gross:864,vatRate:8,distanceKm:20,billableKm:0}),bookingPricingFields:()=>({total_price:864,price_net:800,price_gross:864,vat_price:64,vat_rate:8})};
  if(id.startsWith('@/'))id=path.join(root,id.slice(2));
@@ -54,7 +59,8 @@ for(const locale of ['pl','en','de','cs'])for(const [kind,post] of Object.entrie
  });
  for(const mode of ['body','header','query'])test(`${kind}/${locale}: ${mode} locale survives persistence and response`,async()=>{
   reset();const input={...base,...(mode==='body'?{locale}:{})};const response=await post(request(input,locale,mode));
-  assert.equal(response.status,200);const data=await response.json();assert.equal(data.customer_locale,locale);
+  assert.equal(response.status,200);
+  if(kind==='company') { assert.equal(afterCallbacks.length,1); await afterCallbacks.shift()(); }const data=await response.json();assert.equal(data.customer_locale,locale);
   const record=writes.find(w=>['bookings','wedding_bookings'].includes(w.table));assert.equal(record.value.customer_locale,locale);
   assert.equal(data.return_date??input.returnDate,input.returnDate);assert.equal(data.return_time??input.returnTime,input.returnTime);
   const customerMail=emails.find(m=>['test@example.invalid','company@example.invalid'].includes(m.to));assert.ok(customerMail);
@@ -68,6 +74,20 @@ for(const locale of ['pl','en','de','cs'])test(`company/${locale}: missing, inva
   reset();const response=await routes.company(request({...base,...overrides,locale},locale));assert.equal(response.status,400);assert.equal(writes.length,0);
  }
 });
+
+test('company booking responds immediately after persistence and defers slow notifications',async()=>{
+ reset();
+ const response=await routes.company(request({...base,locale:'pl'},'pl'));
+ assert.equal(response.status,200);
+ const data=await response.json();
+ assert.equal(data.booking_number,'TEST-ONLY');
+ assert.ok(writes.some(w=>w.table==='bookings'));
+ assert.equal(emails.length,0);
+ assert.equal(afterCallbacks.length,1);
+ await afterCallbacks.shift()();
+ assert.ok(emails.length>=1);
+});
+
 test('export safe database contract fixtures when explicitly requested',()=>{
  if(process.env.MATT_BOOKING_CONTRACT_FILE)fs.writeFileSync(process.env.MATT_BOOKING_CONTRACT_FILE,JSON.stringify(allRecords),{mode:0o600});
 });
@@ -97,7 +117,7 @@ for(const locale of ['pl','en','de','cs'])test(`company repeat/${locale}: genera
 
 for(const locale of ['pl','en','de','cs']){
  test(`company update/${locale}: return-only change expires old Checkout, saves dates and requests reconfirmation`,async()=>{
-  reset();repeatSource={...repeatSource,status:'confirmed',customer_locale:locale,payment_status:'pending',payment_checkout_session_id:'cs_test_old',travel_date:'2027-02-10',travel_time:'08:30:00',return_date:'2027-02-17',return_time:'14:55:00',price_gross:864};
+  reset();repeatSource={...repeatSource,status:'confirmed',customer_locale:locale,payment_status:'pending',payment_intent_id:null,payment_checkout_session_id:'cs_test_old',travel_date:'2027-02-10',travel_time:'08:30:00',return_date:'2027-02-17',return_time:'14:55:00',price_gross:864};
   const body={action:'update',locale,serviceType:'roundtrip',address:repeatSource.pickup_address,airport:'pyrzowice',vehicleType:'bus',passengers:8,travelDate:'2027-02-10',travelTime:'08:30',returnDate:'2027-02-18',returnTime:'15:10'};
   const response=await repeatBooking(request(body,locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(response.status,200);const data=await response.json();
   assert.equal(data.return_date,'2027-02-18');assert.equal(data.return_time,'15:10');assert.equal(data.status,'pending');assert.equal(data.customer_locale,locale);assert.equal(data.payment_checkout_session_id,null);assert.deepEqual(expiredSessions,['cs_test_old']);
@@ -112,3 +132,31 @@ for(const locale of ['pl','en','de','cs']){
   for(const body of [null,[],42]){reset();const response=await repeatBooking(request(body,locale),{params:Promise.resolve({id:'test-only'})});assert.equal(response.status,400);assert.deepEqual(writes,[]);}
  });
 }
+
+for(const locale of ['pl','en','de','cs']) for(const method of ['company_transfer','employee_payment']) {
+ test(`company payment change/${locale}/${method}: requires reconfirmation and blocks payment`,async()=>{
+  reset();repeatSource={...repeatSource,updated_at:'2026-10-27T10:00:00Z',status:'confirmed',customer_locale:locale,payment_status:'pending',payment_method:method==='company_transfer'?'employee_payment':'company_transfer',payment_link:'https://invalid.test/old',payment_checkout_session_id:'cs_test_old',travel_date:'2027-02-10',travel_time:'08:30',return_date:'2027-02-17',return_time:'14:55',price_gross:864};
+  const body={action:'update',locale,paymentMethod:method,serviceType:'roundtrip',address:repeatSource.pickup_address,airport:'pyrzowice',vehicleType:'bus',passengers:8,travelDate:'2027-02-10',travelTime:'08:30',returnDate:'2027-02-17',returnTime:'14:55'};
+  const response=await repeatBooking(request(body,locale),{params:Promise.resolve({id:repeatSource.id})});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.payment_method,method);assert.equal(data.status,'pending');assert.equal(data.payment_link,null);assert.equal(data.payment_checkout_session_id,null);assert.deepEqual(expiredSessions,['cs_test_old']);
+  assert.equal(require('../lib/payment.ts').paymentCanStart(data),false);
+  assert.ok(writes.some(w=>w.table==='booking_history'&&w.value.event.includes('sposób płatności')));
+  const notice=emails.find(e=>e.to==='company@example.invalid');assert.ok(notice);assert.match(notice.html, /confirmation|Bestätigung|potvrzení|potwierdzenie/);
+  reset();repeatSource={...repeatSource,payment_method:method};
+  const unchanged=await repeatBooking(request(body,locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(unchanged.status,200);assert.equal((await unchanged.json()).status,'confirmed');assert.deepEqual(expiredSessions,[]);
+  for(const bad of ['cash','online','',null,{}]){reset();const response=await repeatBooking(request({...body,paymentMethod:bad},locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(response.status,400);assert.deepEqual(writes,[]);}
+  for(const paymentStatus of ['paid','review','refunded']){reset();repeatSource.payment_status=paymentStatus;const response=await repeatBooking(request({...body,paymentMethod:method==='company_transfer'?'employee_payment':'company_transfer'},locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(response.status,409);assert.deepEqual(writes,[]);}
+  reset();repeatSource.payment_status='pending';strictExpiryFails=true;const failed=await repeatBooking(request({...body,paymentMethod:method==='company_transfer'?'employee_payment':'company_transfer'},locale),{params:Promise.resolve({id:repeatSource.id})});assert.equal(failed.status,409);assert.deepEqual(writes,[]);
+ });
+}
+
+test('public roundtrip persists the quoted stops and charges the detour only once',async()=>{
+ reset();const stops={outbound:["A Street","B Street"],inbound:["C Street"]};
+ const input={...base,distanceKm:9999,routeStops:stops};
+ const failed=await routes.airport(request({...input,expectedTotal:1},"en"));
+ assert.equal(failed.status,409);assert.equal(writes.length,0);
+ const res=await routes.airport(request({...input,expectedTotal:860.00},"en"));assert.equal(res.status,200);
+ const row=writes.find(w=>w.table==="bookings").value;
+ assert.deepEqual(row.pricing_snapshot.route_stops,stops);assert.equal(row.total_price,860);
+ assert.ok(emails.some(m=>m.html?.includes("A Street → B Street")));
+});

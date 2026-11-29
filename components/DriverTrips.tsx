@@ -1,9 +1,12 @@
 "use client";
 
+import { useOperationalBookingRefresh } from "@/lib/useOperationalBookingRefresh";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { driverPaymentDue, driverPln } from "@/lib/driverPayment";
 import { createClient } from "@/lib/supabase/client";
 import FlightStatusBadge from "@/components/FlightStatusBadge";
+import DriverAppControls from "@/components/DriverAppControls";
 import { displayFlightTime, suggestedPickupTime } from "@/lib/flightDisplay";
 import FlightAlertBadge from "@/components/FlightAlertBadge";
 import {
@@ -120,7 +123,7 @@ function attentionItems(booking: any, now: Date) {
     minutes <= 120 &&
     minutes > -180
   ) {
-    items.push(minutes < 0 ? "Planowany start operacyjny już minął" : "Kurs zaczyna się w ciągu 2 godzin");
+    items.push(minutes < 0 ? "Godzina odbioru już minęła" : "Odbiór klienta w ciągu 2 godzin");
   }
 
   const alerts = (booking.flightAlerts || []).filter(
@@ -144,6 +147,8 @@ export default function DriverTrips({
   const router = useRouter();
 
   const [rows, setRows] = useState(bookings);
+  useOperationalBookingRefresh();
+  useEffect(() => setRows(bookings), [bookings]);
   const [focusBookingId, setFocusBookingId] = useState("");
   const [filter, setFilter] = useState<Filter>("today");
   const [savingId, setSavingId] = useState("");
@@ -287,18 +292,7 @@ export default function DriverTrips({
         return;
       }
 
-      const gross = Number(
-        booking.company_id
-          ? (booking.price_gross ?? booking.total_price ?? 0)
-          : (booking.total_price ?? 0)
-      );
-
-      const baseAmountCents =
-        booking.payment_status === "paid"
-          ? 0
-          : Number.isFinite(gross) && gross > 0
-            ? Math.round(gross * 100)
-            : 0;
+      const baseAmountCents = driverPaymentDue(booking, leg).collectibleCents;
 
       bridge.postMessage(
         JSON.stringify({
@@ -338,7 +332,15 @@ export default function DriverTrips({
       <section className="driver-pro-header card">
         <div>
           <span className="badge">MATT DRIVER PRO</span>
-          <h1>{driver.full_name}</h1>
+          <div className="driver-title-row">
+            <h1>{driver.full_name}</h1>
+            <details className="driver-install-menu">
+              <summary aria-label="Instalacja aplikacji i powiadomienia" title="Zainstaluj MATT Driver i ustaw powiadomienia">📲</summary>
+              <div className="driver-install-menu-content">
+                <DriverAppControls />
+              </div>
+            </details>
+          </div>
           <p className="muted">{today} · panel operacyjny kierowcy</p>
         </div>
 
@@ -472,6 +474,7 @@ function DriverTripCard({
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(recommendedTarget)}`;
   const secondaryMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
   const lastStepAt = progress?.[leg]?.at || b.updated_at;
+  const payment = driverPaymentDue(b, leg);
 
   return (
     <article
@@ -492,8 +495,29 @@ function DriverTripCard({
           </div>
 
           <h2>{driverLegTime(b, leg)} · {b.customer_name}</h2>
-          <p className="muted">Start operacyjny kierowcy: {driverLegOperationalStartDate(b, leg)} · {driverLegOperationalStartTime(b, leg)}–{driverLegOperationalEndTime(b, leg)} · {b.booking_number}</p>
-          <p className="muted driver-flight-scheduled-time">✈ {leg === "return" || b.service_type === "from_airport" ? "Godzina przylotu" : "Godzina wyjazdu na lotnisko"}: {driverLegDate(b, leg)} · {driverLegTime(b, leg)}</p>
+          <small className="driver-booking-ref">{b.booking_number}</small>
+          <p className="muted driver-flight-scheduled-time">✈ {leg === "return" || b.service_type === "from_airport" ? "Godzina przylotu" : "Wyjazd z adresu klienta"}: {driverLegDate(b, leg)} · {driverLegTime(b, leg)}</p>
+          {flightNumber && (
+            <div className="driver-flight-box driver-pro-flight-box">
+              <div className="driver-flight-title">
+                <strong>✈ {leg === "return" ? "LOT POWROTNY" : "LOT"}</strong>
+                <span>{flightNumber}</span>
+              </div>
+              <FlightStatusBadge flight={flight} flightNumber={flightNumber} />
+
+              {flight?.match_ok !== false && flight?.arr_estimated && (
+                <div className="driver-flight-details">
+                  <span>Aktualne ETA: <strong>{displayFlightTime(flight.arr_estimated)}</strong></span>
+                  {(b.service_type === "from_airport" || leg === "return") && suggestedPickupTime(flight, 25) && (
+                    <span>Sugerowana gotowość: <strong>{suggestedPickupTime(flight, 25)}</strong></span>
+                  )}
+                  {flight.arr_terminal && <span>Terminal przylotu: <strong>{flight.arr_terminal}</strong></span>}
+                  {flight.arr_gate && <span>Gate: <strong>{flight.arr_gate}</strong></span>}
+                  {flight.arr_baggage && <span>Bagaże: <strong>{flight.arr_baggage}</strong></span>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="driver-status-stack">
@@ -514,6 +538,17 @@ function DriverTripCard({
         <strong>{currentRoute}</strong>
       </div>
 
+      {(() => {
+        const snapshot = b.pricing_snapshot && typeof b.pricing_snapshot === "object" ? b.pricing_snapshot : {};
+        const routes = (snapshot as any).route_stops;
+        const stops = leg === "return" ? routes?.inbound : routes?.outbound;
+        if (!Array.isArray(stops) || !stops.length) return null;
+        return <div className="driver-notes">
+          <strong>📍 Kolejne przystanki ({stops.length})</strong>
+          {stops.map((address: string, i: number) => <span key={i}>{i + 1}. {address}</span>)}
+        </div>;
+      })()}
+
       <DriverTimeline status={normalizedStatus || "assigned"} lastStepAt={lastStepAt} />
 
       {b.service_type === "roundtrip" && (
@@ -523,28 +558,6 @@ function DriverTripCard({
       {legAlerts.length > 0 && (
         <div className="driver-flight-alerts">
           {legAlerts.map((alert: any) => <FlightAlertBadge key={alert.id} alert={alert} />)}
-        </div>
-      )}
-
-      {flightNumber && (
-        <div className="driver-flight-box driver-pro-flight-box">
-          <div className="driver-flight-title">
-            <strong>✈ {leg === "return" ? "LOT POWROTNY" : "LOT"}</strong>
-            <span>{flightNumber}</span>
-          </div>
-          <FlightStatusBadge flight={flight} flightNumber={flightNumber} />
-
-          {flight?.match_ok !== false && flight?.arr_estimated && (
-            <div className="driver-flight-details">
-              <span>Aktualne ETA: <strong>{displayFlightTime(flight.arr_estimated)}</strong></span>
-              {(b.service_type === "from_airport" || leg === "return") && suggestedPickupTime(flight, 25) && (
-                <span>Sugerowana gotowość: <strong>{suggestedPickupTime(flight, 25)}</strong></span>
-              )}
-              {flight.arr_terminal && <span>Terminal przylotu: <strong>{flight.arr_terminal}</strong></span>}
-              {flight.arr_gate && <span>Gate: <strong>{flight.arr_gate}</strong></span>}
-              {flight.arr_baggage && <span>Bagaże: <strong>{flight.arr_baggage}</strong></span>}
-            </div>
-          )}
         </div>
       )}
 
@@ -561,17 +574,14 @@ function DriverTripCard({
 
       <div className="driver-payment-panel">
         <div className="driver-payment-copy">
-          <span>PŁATNOŚĆ</span>
-          <strong>
-            {b.payment_status === "paid"
-              ? "🟢 OPŁACONA"
-              : "Kwota do pobrania"}
+          <span>PŁATNOŚĆ · {b.service_type === "roundtrip" ? "CAŁA REZERWACJA W OBIE STRONY" : "PRZEJAZD"}</span>
+          <strong className={payment.collectibleCents > 0 ? "driver-payment-due" : "driver-payment-settlement"}>
+            {payment.collectibleCents > 0
+              ? `DO POBRANIA: ${driverPln(payment.collectibleCents)}`
+              : payment.label}
           </strong>
-          <small>
-            {b.payment_status === "paid"
-              ? "Jeśli klient ma dopłatę, możesz pobrać ją kartą."
-              : "Dopłatę i jej powód wpiszesz przed płatnością."}
-          </small>
+          {payment.collectibleCents === 0 && <span className="driver-payment-price">Wartość rezerwacji: {driverPln(payment.grossCents)}</span>}
+          <small>{payment.note}</small>
         </div>
 
         {nativeApp && !legLocked && b.status !== "cancelled" && (
@@ -580,7 +590,7 @@ function DriverTripCard({
             className="driver-payment-button"
             onClick={() => onPayment(b, leg)}
           >
-            💳 POBIERZ KARTĄ
+            {payment.collectibleCents > 0 ? "💳 POBIERZ KARTĄ" : "💳 DOPŁATA KARTĄ"}
           </button>
         )}
       </div>
@@ -610,13 +620,13 @@ function DriverTripCard({
         <div className="driver-status-actions driver-pro-command">
           <button
             className="driver-action primary"
-            disabled={saving || (nextStatus === "in_progress" && !(leg === "return" ? b.return_vehicle_id : b.vehicle_id))}
+            disabled={saving || (nextStatus === "arrived" && !(leg === "return" ? b.return_vehicle_id : b.vehicle_id))}
             onClick={() => onStatus(b.id, nextStatus, leg)}
           >
             {saving ? "ZAPISYWANIE..." : ACTION_LABELS[nextStatus] ?? nextStatus}
           </button>
-          {nextStatus === "in_progress" && !(leg === "return" ? b.return_vehicle_id : b.vehicle_id) && (
-            <small>Start zablokowany: dyspozytor musi przypisać pojazd.</small>
+          {nextStatus === "arrived" && !(leg === "return" ? b.return_vehicle_id : b.vehicle_id) && (
+            <small>Potwierdzenie przyjazdu zablokowane: dyspozytor musi przypisać pojazd.</small>
           )}
         </div>
       )}
@@ -670,13 +680,13 @@ function RoundtripPlan({
     <div className="driver-roundtrip-plan">
       <div className={primaryDone ? "done" : currentLeg === "primary" ? "current" : "waiting"}>
         <span>WYJAZD</span>
-        <strong>Start {driverLegOperationalStartDate(booking, "primary")} · {driverLegOperationalStartTime(booking, "primary")}</strong>
-        <small>Wylot {driverLegDate(booking, "primary")} · {driverLegTime(booking, "primary")} · {driverRouteText(booking, "primary")}</small>
+        <strong>Wyjazd z adresu klienta: {driverLegDate(booking, "primary")} · {driverLegTime(booking, "primary")}</strong>
+        <small>{driverRouteText(booking, "primary")}</small>
         <em>{primaryDone ? "✓ zakończony" : currentLeg === "primary" ? "aktualny etap" : "oczekuje na realizację"}</em>
       </div>
       <div className={returnDone ? "done" : returnWaiting ? "waiting" : currentLeg === "return" ? "current" : ""}>
         <span>POWRÓT</span>
-        <strong>Start {driverLegOperationalStartDate(booking, "return") || "—"} · {driverLegOperationalStartTime(booking, "return") || "—"}</strong>
+        <strong>Odbiór z lotniska: {driverLegDate(booking, "return") || "—"} · {driverLegTime(booking, "return") || "—"}</strong>
         <small>Przylot {driverLegDate(booking, "return") || "—"} · {driverLegTime(booking, "return") || "—"} · {driverRouteText(booking, "return")}</small>
         <em>{returnDone ? "✓ zakończony" : returnWaiting ? "przypisany · czeka na zakończenie wyjazdu" : currentLeg === "return" ? "aktualny etap" : ""}</em>
       </div>

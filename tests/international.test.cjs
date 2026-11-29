@@ -13,7 +13,7 @@ const admin = {from(table){ const chain={select(){return chain},eq(){return chai
 Module._load = function(id,parent,isMain){
   if(id==='@/lib/supabase/server') return {createClient:async()=>({auth:{getUser:async()=>({data:{user:{id:'test-user'}}})},from:()=>({select(){return this},eq(){return this},single:async()=>({data:{company_id:'test-company',role:'admin'}})})})};
   if(id==='@/lib/supabase/admin') return {createAdminClient:()=>admin};
-  if(id==='@/lib/stripeServer') return {getStripe:()=>({checkout:{sessions:{create:async input=>{checkoutCalls.push(input);return {id:'cs_test_fixture',url:'https://example.invalid/local-checkout'}}}}}),expireCheckoutSession:async()=>{}};
+  if(id==='@/lib/stripeServer') return {getStripe:()=>({checkout:{sessions:{create:async input=>{checkoutCalls.push(input);return {id:'cs_test_fixture',url:'https://example.invalid/local-checkout'}}}}}),expireCheckoutSession:async()=>{},expireCheckoutSessionForChange:async()=>{}};
   if(id.startsWith('@/')) id=path.join(root,id.slice(2));
   return originalLoad.call(this,id,parent,isMain);
 };
@@ -109,19 +109,24 @@ for(const locale of ['pl','en','de','cs'])test(`${locale}: account login email u
   assert.equal(mail.locale,locale);assert.match(mail.html,new RegExp(`lang="${locale}"`));assert.ok(mail.html.includes('&lt;test&gt;'));assert.ok(mail.html.includes('&amp;lang='+locale));
 });
 const {b2bEmployeeConfirmedEmail,b2bEmployeeAssignedEmail}=require('../lib/b2bEmployeeNotifications.ts');
-for(const locale of ['pl','en','de','cs'])test(`${locale}: B2B employee templates use one language, gross amount and both assignments`,()=>{
+for(const locale of ['pl','en','de','cs'])test(`${locale}: B2B employee templates preserve selected language and append English`,()=>{
  const booking={...base,customer_locale:locale,company_id:'test-company',payment_method:'employee_payment',price_gross:864,driver_name:'<Driver>',return_driver_name:'Return Driver'};
  for(const template of [b2bEmployeeConfirmedEmail(booking),b2bEmployeeAssignedEmail(booking)]){
-  assert.ok(template.html.includes(`lang="${locale}"`));assert.ok(template.html.includes('/platnosc/test-token?lang='+locale));assert.ok(template.html.includes('864.00 PLN'));assert.ok(!template.html.includes(' / Online payment'));
+  assert.ok(template.html.includes(`lang="${locale}"`));assert.ok(template.html.includes('/platnosc/test-token?lang='+locale));assert.ok(template.html.includes('864.00 PLN'));assert.ok(!template.html.includes(' / Online payment'));if(locale==='en'){assert.ok(!template.html.includes('ENGLISH VERSION'));}else{assert.ok(template.html.includes('ENGLISH VERSION'));assert.ok(template.html.includes('lang="en"'));}
  }
- const assigned=b2bEmployeeAssignedEmail(booking).html;assert.ok(assigned.includes('&lt;Driver&gt;'));assert.ok(assigned.includes('Return Driver'));assert.equal((assigned.match(/<section lang=/g)||[]).length,2);
+ const assigned=b2bEmployeeAssignedEmail(booking).html;assert.ok(assigned.includes('&lt;Driver&gt;'));assert.ok(assigned.includes('Return Driver'));assert.ok(assigned.includes('lang="en"'));
  for(const payment_status of ['paid','review','refunded'])assert.ok(!b2bEmployeeConfirmedEmail({...booking,payment_status}).html.includes('/platnosc/'));
  assert.ok(!b2bEmployeeConfirmedEmail({...booking,status:'cancelled'}).html.includes('/platnosc/'));
 });
 const {reviewRatingEmail}=require('../lib/reviewRatingEmail.ts');
-for(const locale of ['pl','en','de','cs'])test(`${locale}: review mail preserves language in cron-generated rating links`,()=>{
+for(const locale of ['pl','en','de','cs'])test(`${locale}: review mail has direct Google and Wesele z Klasą links without an intermediate form`,()=>{
  const mail=reviewRatingEmail({...base,customer_locale:locale},'https://booking.matt-transport.pl/opinia/test-token?source=email');
- assert.ok(mail.html.includes(`lang="${locale}"`));assert.ok(mail.html.includes('source=email&amp;lang='+locale));assert.ok(mail.html.includes('&lt;script&gt;test&lt;/script&gt;'));assert.ok(!mail.html.includes('<script>'));
+ assert.ok(mail.html.includes(`lang="${locale}"`));
+ assert.ok(mail.html.includes('https://g.page/r/Ce8RDPaWkNhrEBM/review'));
+ assert.ok(mail.html.includes('https://www.weselezklasa.pl/matt-transport/#opinie'));
+ assert.ok(!mail.html.includes('/opinia/test-token'));
+ assert.ok(mail.html.includes('&lt;script&gt;test&lt;/script&gt;'));
+ assert.ok(!mail.html.includes('<script>'));
 });
 const {customerFlightStatus,customerFlightAlert}=require('../lib/customerFlightText.ts');
 for(const locale of ['pl','en','de','cs'])test(`${locale}: public flight alerts are localized and omit dispatcher instructions`,()=>{
@@ -161,7 +166,7 @@ const {companyBookingUpdateEmail}=require('../lib/companyBookingUpdateEmail.ts')
 for(const locale of ['pl','en','de','cs'])test(`${locale}: company change and cancellation mail preserve language and refund review`,()=>{
  for(const kind of ['updated','cancelled']){
   const mail=companyBookingUpdateEmail(kind,{...base,customer_locale:locale,booking_number:'<test>'},true);
-  assert.equal(mail.locale,locale);assert.ok(mail.html.includes(`lang="${locale}"`));assert.ok(mail.html.includes('lang='+locale));assert.ok(mail.html.includes('&lt;test&gt;'));assert.ok(!mail.html.includes('<test>'));
+  assert.equal(mail.locale,locale);assert.ok(mail.html.includes(`lang="${locale}"`));assert.ok(mail.html.includes('lang='+locale));assert.ok(mail.html.includes('&lt;test&gt;'));assert.ok(!mail.html.includes('<test>'));if(locale!=='en')assert.ok(mail.html.includes('ENGLISH VERSION'));
  }
 });
 

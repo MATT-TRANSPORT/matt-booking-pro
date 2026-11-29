@@ -3,6 +3,7 @@ name: International Edition regression
 on:
   push:
     branches:
+      - main
       - feature/international-booking-languages
   pull_request:
     branches:
@@ -14,8 +15,9 @@ permissions:
 
 jobs:
   regression:
-    if: github.head_ref == 'feature/international-booking-languages' || github.ref == 'refs/heads/feature/international-booking-languages'
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
     timeout-minutes: 15
     env:
       CI: "true"
@@ -39,6 +41,8 @@ jobs:
         run: node --test tests/company-templates-api.test.cjs
       - name: Payment webhook regression
         run: npm run test:payments:webhook
+      - name: Completed online unpaid payment status regression
+        run: npm run test:payments:completion
       - name: Payment outbox regression
         run: npm run test:payments:outbox
       - name: Customer push contract (isolated, no device delivery)
@@ -51,5 +55,49 @@ jobs:
         run: node --test tests/panel-booking-reads.test.cjs
       - name: Dispatcher history responsive rules (static contract)
         run: node --test tests/dispatcher-history-layout.test.cjs
+      - name: Server Component action-cell regression
+        run: node --test tests/panel-server-component-render.test.cjs
+      - name: Booking flag, compact admin, and driver payment regressions
+        run: node --test tests/admin-compact-driver-flags.test.cjs
+      - name: Dispatcher responsive cards regression
+        run: node --test tests/dispatcher-responsive-cards.test.cjs
+      - name: Driver compact header and flight status layout
+        run: node --test tests/driver-compact-install-flight-ui.test.cjs
+      - name: Central Rybnik booking base regression
+        run: node --test tests/booking-base-rybnik.test.cjs
+      - name: Public route quote pricing parity
+        run: node --test tests/public-route-quote-parity.test.cjs
+      - name: B2C multi-stop integration contract
+        run: node --test tests/b2c-multi-stop-contract.test.cjs
+      - name: B2B multi-stop integration contract
+        run: node --test tests/b2b-multi-stop-contract.test.cjs
+      - name: Public pickup allowance regression
+        run: node --test tests/public-pickup-allowance.test.cjs
+      - name: Unified B2B/B2C pricing and guarded administrator repricing
+        run: node --test tests/unified-pricing.test.cjs tests/admin-reprice.test.cjs tests/admin-b2b-edit.test.cjs
+      - name: Multi-stop routing engine
+        run: node --test tests/multi-stop-routes.test.cjs
+      - name: Full-route detour pricing policy
+        run: node --test tests/route-detour-policy.test.cjs
+      - name: Driver arrival-first workflow regression
+        run: node --test tests/driver-arrival-first.test.cjs
+      - name: Driver WhatsApp email regression
+        run: node --test tests/driver-whatsapp-email.test.cjs
       - name: TypeScript check
         run: npx tsc --noEmit
+      - name: Payment method change safety
+        run: node --test tests/stripe-method-change.test.cjs tests/company-checkout-concurrency.test.cjs
+      - name: Verify preinstalled Playwright Chromium
+        run: npx playwright --version && npx playwright install --list
+      - name: Build with local test-only backend
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:3201
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: matt-local-test-only
+          SUPABASE_SERVICE_ROLE_KEY: matt-local-test-only
+      - name: B2B payment method UI in four languages and two viewports
+        run: npx playwright test -g 'company payment method edit'
+      - name: B2B administrator editor on desktop and mobile
+        run: npx playwright test tests/browser/admin-b2b-edit.spec.cjs
+      - name: Airport email validation in four languages and two viewports
+        run: npx playwright test tests/browser/airport-email.spec.cjs

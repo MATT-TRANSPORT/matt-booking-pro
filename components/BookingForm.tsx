@@ -1,4 +1,6 @@
 "use client";
+import { PUBLIC_BOOKING_FREE_PICKUP_KM } from "@/lib/bookingRouteBase";
+import RouteStopInput from "./RouteStopInput";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -9,9 +11,13 @@ import { useAirportPricing } from "@/lib/useAirportPricing";
 import { clearGrowthTracking, growthFunnelSessionId, readGrowthTracking, resetGrowthFunnelSession, trackGrowthFunnelEvent } from "@/lib/growthTracking";
 import { trackBookingPurchase } from "@/lib/ga4";
 import type { BookingEntry } from "@/lib/bookingEntry";
+import { takeAirportPlannerHandoff } from "@/lib/airportPlannerHandoff";
 
 const airportCopy: Record<string,[string,string,string]> = {"Dziękujemy! Rezerwacja przyjęta":["Thank you! Booking received","Vielen Dank! Buchung eingegangen","Děkujeme! Rezervace přijata"],"🕐 Oczekuje na potwierdzenie":["🕐 Awaiting confirmation","🕐 Bestätigung ausstehend","🕐 Čeká na potvrzení"],"Co dalej?":["What happens next?","Wie geht es weiter?","Co bude dál?"],"Twoje zgłoszenie zostało przyjęte. Potwierdzimy rezerwację najszybciej jak to możliwe.":["Your request has been received. We will confirm your booking as soon as possible.","Ihre Anfrage ist eingegangen. Wir bestätigen Ihre Buchung schnellstmöglich.","Vaši poptávku jsme přijali. Rezervaci potvrdíme co nejdříve."],"Oczekuj wiadomości e-mail lub kontaktu z MATT TRANSPORT.":["Please look out for an email or contact from MATT TRANSPORT.","Bitte achten Sie auf eine E-Mail oder Nachricht von MATT TRANSPORT.","Očekávejte e-mail nebo kontakt od MATT TRANSPORT."],"Jakiego przejazdu potrzebujesz?":["What transfer do you need?","Welche Fahrt benötigen Sie?","Jakou přepravu potřebujete?"],"Trasa i lotnisko":["Route and airport","Strecke und Flughafen","Trasa a letiště"],"Termin przejazdu":["Travel date and time","Reisetermin","Termín jízdy"],"Wybierz pojazd":["Choose your vehicle","Fahrzeug auswählen","Vyberte vozidlo"],"Twoje dane":["Your details","Ihre Angaben","Vaše údaje"],"Podsumowanie":["Summary","Zusammenfassung","Shrnutí"],"Zarezerwuj transfer lotniskowy":["Book an airport transfer","Flughafentransfer buchen","Rezervovat letištní transfer"],"Sposób płatności":["Payment method","Zahlungsart","Způsob platby"],"Trasa":["Route","Strecke","Trasa"],"Termin":["Date and time","Termin","Termín"],"Pojazd":["Vehicle","Fahrzeug","Vozidlo"],"Dane klienta":["Customer details","Kundendaten","Údaje zákazníka"],"Adres docelowy":["Destination address","Zieladresse","Cílová adresa"],"Adres odbioru":["Pickup address","Abholadresse","Adresa vyzvednutí"],"Wpisz adres":["Enter address","Adresse eingeben","Zadejte adresu"],"Data":["Date","Datum","Datum"],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lot wylotowy":["Outbound flight","Hinflug","Odletový let"],"Numer lotu":["Flight number","Flugnummer","Číslo letu"],"Pasażerowie":["Passengers","Fahrgäste","Cestující"],"Data powrotu":["Return date","Rückfahrtdatum","Datum návratu"],"Godzina przylotu powrotnego":["Return flight arrival time","Ankunftszeit des Rückflugs","Čas příletu zpátečního letu"],"Lot powrotny":["Return flight","Rückflug","Zpáteční let"],"Imię i nazwisko":["Full name","Vor- und Nachname","Jméno a příjmení"],"Telefon":["Phone","Telefon","Telefon"],"E-mail":["Email","E-Mail","E-mail"],"Faktura VAT":["VAT invoice","MwSt.-Rechnung","Faktura s DPH"],"Nie":["No","Nein","Ne"],"Tak, +8%":["Yes, +8%","Ja, +8%","Ano, +8 %"],"Uwagi do rezerwacji":["Booking notes","Anmerkungen zur Buchung","Poznámky k rezervaci"],"Lotnisko":["Airport","Flughafen","Letiště"],"Jakie lotnisko?":["Which airport?","Welcher Flughafen?","Jaké letiště?"],"np. Berlin Brandenburg":["e.g. Berlin Brandenburg","z. B. Berlin Brandenburg","např. Berlín Brandenburg"]};
-const airportExtraCopy: Record<string,[string,string,string]> = {"NOWA REZERWACJA":["NEW BOOKING","NEUE BUCHUNG","NOVÁ REZERVACE"],"WSTECZ":["BACK","ZURÜCK","ZPĚT"],"DALEJ":["NEXT","WEITER","DALŠÍ"],"PODSUMOWANIE":["SUMMARY","ZUSAMMENFASSUNG","SHRNUTÍ"],"ZAREZERWUJ":["BOOK NOW","JETZT BUCHEN","REZERVOVAT"],"ZAPISYWANIE...":["SAVING...","WIRD GESPEICHERT...","UKLÁDÁNÍ..."],"OBLICZANIE TRASY...":["CALCULATING ROUTE...","ROUTE WIRD BERECHNET...","VÝPOČET TRASY..."],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lotnisko":["Airport","Flughafen","Letiště"],"ZADZWOŃ":["CALL US","ANRUFEN","ZAVOLEJTE"],"OBLICZ PONOWNIE":["RECALCULATE","ERNEUT BERECHNEN","PŘEPOČÍTAT"],"ZADZWOŃ I ZAPYTAJ O CENĘ":["CALL FOR A QUOTE","PREIS TELEFONISCH ERFRAGEN","ZAVOLEJTE PRO CENU"],"Adres dodatkowego przystanku":["Additional stop address","Adresse des Zwischenstopps","Adresa další zastávky"],"Wpisz drugi adres":["Enter another address","Weitere Adresse eingeben","Zadejte další adresu"],"USUŃ":["REMOVE","ENTFERNEN","ODSTRANIT"],"Obliczanie dojazdu do adresu...":["Calculating route to address...","Route zur Adresse wird berechnet...","Výpočet trasy k adrese..."],"Obliczanie objazdu...":["Calculating detour...","Umweg wird berechnet...","Výpočet objížďky..."],"+ DODAJ DODATKOWY ADRES / PRZYSTANEK":["+ ADD ANOTHER ADDRESS / STOP","+ WEITERE ADRESSE / ZWISCHENSTOPP","+ PŘIDAT DALŠÍ ADRESU / ZASTÁVKU"],"Wyjazd na lotnisko (+20 zł)":["Outbound to airport (+20 PLN)","Hinfahrt zum Flughafen (+20 PLN)","Cesta na letiště (+20 PLN)"],"Powrót z lotniska (+20 zł)":["Return from airport (+20 PLN)","Rückfahrt vom Flughafen (+20 PLN)","Návrat z letiště (+20 PLN)"]};
+const airportExtraCopy: Record<string,[string,string,string]> = {"km · 30 km dojazdu i do 10 km objazdu w cenie.":["km · 30 km pickup and up to 10 km detour included.","km · 30 km Anfahrt und bis zu 10 km Umweg inklusive.","km · 30 km příjezdu a až 10 km objížďky v ceně."],"NOWA REZERWACJA":["NEW BOOKING","NEUE BUCHUNG","NOVÁ REZERVACE"],"WSTECZ":["BACK","ZURÜCK","ZPĚT"],"DALEJ":["NEXT","WEITER","DALŠÍ"],"PODSUMOWANIE":["SUMMARY","ZUSAMMENFASSUNG","SHRNUTÍ"],"ZAREZERWUJ":["BOOK NOW","JETZT BUCHEN","REZERVOVAT"],"ZAPISYWANIE...":["SAVING...","WIRD GESPEICHERT...","UKLÁDÁNÍ..."],"OBLICZANIE TRASY...":["CALCULATING ROUTE...","ROUTE WIRD BERECHNET...","VÝPOČET TRASY..."],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lotnisko":["Airport","Flughafen","Letiště"],"ZADZWOŃ":["CALL US","ANRUFEN","ZAVOLEJTE"],"OBLICZ PONOWNIE":["RECALCULATE","ERNEUT BERECHNEN","PŘEPOČÍTAT"],"ZADZWOŃ I ZAPYTAJ O CENĘ":["CALL FOR A QUOTE","PREIS TELEFONISCH ERFRAGEN","ZAVOLEJTE PRO CENU"],"Adres dodatkowego przystanku":["Additional stop address","Adresse des Zwischenstopps","Adresa další zastávky"],"Wpisz drugi adres":["Enter another address","Weitere Adresse eingeben","Zadejte další adresu"],"USUŃ":["REMOVE","ENTFERNEN","ODSTRANIT"],"Obliczanie dojazdu do adresu...":["Calculating route to address...","Route zur Adresse wird berechnet...","Výpočet trasy k adrese..."],"Obliczanie objazdu...":["Calculating detour...","Umweg wird berechnet...","Výpočet objížďky..."],"+ DODAJ DODATKOWY ADRES / PRZYSTANEK":["+ ADD ANOTHER ADDRESS / STOP","+ WEITERE ADRESSE / ZWISCHENSTOPP","+ PŘIDAT DALŠÍ ADRESU / ZASTÁVKU"],"Wyjazd na lotnisko (+20 zł)":["Outbound to airport (+20 PLN)","Hinfahrt zum Flughafen (+20 PLN)","Cesta na letiště (+20 PLN)"],"Powrót z lotniska (+20 zł)":["Return from airport (+20 PLN)","Rückfahrt vom Flughafen (+20 PLN)","Návrat z letiště (+20 PLN)"]};
+// Contact validation is shared by desktop and mobile booking flows.
+airportExtraCopy["Podaj poprawny adres e-mail."] = ["Enter a valid email address.", "Bitte geben Sie eine gültige E-Mail-Adresse ein.", "Zadejte platnou e-mailovou adresu."];
+airportExtraCopy["Podaj poprawny numer telefonu."] = ["Enter a valid phone number.", "Bitte geben Sie eine gültige Telefonnummer ein.", "Zadejte platné telefonní číslo."];
 type Suggestion = { placeId?: string; text?: string };
 type AirportKey = string | "other";
 
@@ -36,6 +42,10 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [routeRetry,setRouteRetry] = useState(0);
   const routeReady = !!address.trim() && calculatedAddress === address.trim() && !routeBusy && !routeError;
   const [suggestions,setSuggestions] = useState<Suggestion[]>([]);
+  const [routeStopsOut,setRouteStopsOut] = useState<string[]>([]);
+  const [routeStopsBack,setRouteStopsBack] = useState<string[]>([]);
+  const multiStopActive = airport !== "other";
+  useEffect(()=>{ if(serviceType!=="roundtrip") setRouteStopsBack([]); },[serviceType]);
   const [additionalStopEnabled,setAdditionalStopEnabled] = useState(false);
   const [additionalStopAddress,setAdditionalStopAddress] = useState("");
   const [additionalStopPrimary,setAdditionalStopPrimary] = useState(true);
@@ -61,6 +71,21 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [message,setMessage] = useState("");
   const [saving,setSaving] = useState(false);
   const [success,setSuccess] = useState<any>(null);
+  const [plannerImported, setPlannerImported] = useState(false);
+
+  useEffect(() => {
+    if (!initialEntry?.fromPlanner) return;
+    const saved = takeAirportPlannerHandoff(initialEntry.airport);
+    if (!saved) return;
+    setServiceType("to_airport");
+    setAddress(saved.address);
+    setTravelDate(saved.travelDate);
+    setTravelTime(saved.travelTime);
+    setPlannerImported(true);
+    setStep(2);
+    window.dispatchEvent(new CustomEvent("matt:booking-step", { detail: { step: 2 } }));
+    // The normal address route check recalculates the price for this booking.
+  }, [initialEntry?.fromPlanner, initialEntry?.airport]);
 
   useEffect(()=>{
     const f=()=>setMobile(window.innerWidth<=900);
@@ -141,23 +166,30 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   },[additionalStopEnabled,additionalStopAddress]);
 
   useEffect(()=>{
-    const active=additionalStopEnabled&&additionalStopAddress.trim().length>=5&&address.trim().length>=5&&airport!=="other"&&
-      (additionalStopPrimary||(serviceType==="roundtrip"&&additionalStopReturn));
+    const active=address.trim().length>=5 && airport!=="other"
+      && (!multiStopActive || [...routeStopsOut,...routeStopsBack].every(s=>s.trim().length>=5))
+      && (!additionalStopEnabled || additionalStopAddress.trim().length>=5);
     if(!active){ setAdditionalStopQuote(null); setAdditionalStopError(""); setAdditionalStopBusy(false); return; }
     setAdditionalStopQuote(null);
+    const controller=new AbortController();
     const timer=setTimeout(async()=>{
       setAdditionalStopBusy(true); setAdditionalStopError("");
       try{
-        const r=await fetchCustomer("/api/additional-stop/quote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-          serviceType,address,airport,additionalStopAddress,additionalStopPrimary,additionalStopReturn:serviceType==="roundtrip"&&additionalStopReturn
+        const r=await fetchCustomer("/api/additional-stop/quote",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({
+          serviceType,address,airport,additionalStopAddress,additionalStopPrimary,additionalStopReturn:serviceType==="roundtrip"&&additionalStopReturn,
+          routeStops: multiStopActive ? {outbound:routeStopsOut,inbound:serviceType==="roundtrip"?routeStopsBack:[]} : {
+            outbound: additionalStopEnabled && (serviceType!=="roundtrip" || additionalStopPrimary) ? [additionalStopAddress] : [],
+            inbound: additionalStopEnabled && serviceType==="roundtrip" && additionalStopReturn ? [additionalStopAddress] : []
+          }
         })});
         const d=await r.json();
+        if(controller.signal.aborted) return;
         if(r.ok) setAdditionalStopQuote(d); else setAdditionalStopError(d.error??t("Nie udało się obliczyć przystanku."));
-      }catch{ setAdditionalStopError(t("Nie udało się obliczyć dodatkowego przystanku.")); }
+      }catch{ if(controller.signal.aborted) return; setAdditionalStopError(t("Nie udało się obliczyć dodatkowego przystanku.")); }
       setAdditionalStopBusy(false);
     },500);
-    return()=>clearTimeout(timer);
-  },[additionalStopEnabled,additionalStopAddress,additionalStopPrimary,additionalStopReturn,address,airport,serviceType]);
+    return()=>{controller.abort();clearTimeout(timer);};
+  },[additionalStopEnabled,additionalStopAddress,additionalStopPrimary,additionalStopReturn,address,airport,serviceType,routeStopsOut,routeStopsBack]);
 
   function chooseAddress(value:string){
     setAddress(value); setSuggestions([]);
@@ -169,29 +201,18 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     if(!item) return {base:0,extra:0,stopFee:0,stopExtraKm:0,stopExtra:0,vat:0,total:0};
     const m=serviceType==="roundtrip"?2:1;
     const base=item[vehicle]*m;
-    const extra=routeReady?Math.max(0,distanceKm-40)*2.4*m:0;
-    const stopFee=additionalStopEnabled?Number(additionalStopQuote?.stopFee||0):0;
-    const stopExtraKm=additionalStopEnabled?Number(additionalStopQuote?.totalExtraKm||0):0;
-    const stopExtra=additionalStopEnabled?Number(additionalStopQuote?.stopExtraPrice||0):0;
+    const extra=routeReady?Number(additionalStopQuote?.pickupExtraPrice||0):0;
+    const stopFee=Number(additionalStopQuote?.stopFee||0);
+    const stopExtraKm=Number(additionalStopQuote?.stopDetourKm||0);
+    const stopExtra=Number(additionalStopQuote?.stopDetourPrice||0);
     const subtotal=base+extra+stopFee+stopExtra;
     const vat=invoice?subtotal*0.08:0;
     return {base,extra,stopFee,stopExtraKm,stopExtra,vat,total:subtotal+vat};
-  },[item,serviceType,vehicle,distanceKm,routeReady,invoice,additionalStopEnabled,additionalStopQuote]);
+  },[item,serviceType,vehicle,distanceKm,routeReady,invoice,additionalStopEnabled,additionalStopQuote,multiStopActive]);
 
   const airportLabel = airport==="other" ? (otherAirport||t("Inne lotnisko")) : (airports[airport]?.label || t("Lotnisko"));
-  const activeStop = additionalStopEnabled && additionalStopAddress.trim() ? additionalStopAddress.trim() : "";
-  const stopLegText = serviceType === "roundtrip"
-    ? additionalStopPrimary && additionalStopReturn
-      ? t("wyjazd i powrót")
-      : additionalStopReturn
-      ? t("powrót")
-      : t("wyjazd")
-    : "";
-  const routeText = serviceType==="from_airport"
-    ? (activeStop ? `${airportLabel} → ${activeStop} → ${address||"—"}` : `${airportLabel} → ${address||"—"}`)
-    : serviceType==="roundtrip"
-    ? `${address||"—"} ↔ ${airportLabel}${activeStop ? ` · ${t("przystanek")}: ${activeStop} (${stopLegText})` : ""}`
-    : (activeStop ? `${address||"—"} → ${activeStop} → ${airportLabel}` : `${address||"—"} → ${airportLabel}`);
+  const outboundText = (serviceType==="from_airport" ? [airportLabel,...routeStopsOut,address] : [address,...routeStopsOut,airportLabel]).filter(Boolean).join(" → ");
+  const routeText = serviceType==="roundtrip" ? outboundText+" · "+t("Powrót")+": "+[airportLabel,...routeStopsBack,address].filter(Boolean).join(" → ") : outboundText;
   const paymentMethodText = paymentMethod === "online"
     ? t("Płatność online po potwierdzeniu")
     : t("Gotówka u kierowcy");
@@ -253,10 +274,14 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     return Number.isFinite(outbound) && Number.isFinite(back) && back > outbound;
   }
 
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  // Accept international phone formats without requiring a particular country prefix.
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneValid = phoneDigits.length >= 7 && phoneDigits.length <= 15;
   function valid(n:number){
-    if(n===2) return routeReady && (airport!=="other" || otherAirport.trim().length>=3) && (!additionalStopEnabled || (!!additionalStopAddress.trim() && !additionalStopBusy && !!additionalStopQuote));
+    if(n===2) return routeReady && (airport!=="other" || otherAirport.trim().length>=3) && !additionalStopBusy && !!additionalStopQuote;
     if(n===3) return !!travelDate && !!travelTime && roundtripScheduleReady();
-    if(n===5) return !!name.trim() && !!phone.trim() && !!email.trim() && (!invoice || nip10(nip).length===10);
+    if(n===5) return !!name.trim() && phoneValid && emailValid && (!invoice || nip10(nip).length===10);
     return true;
   }
 
@@ -268,19 +293,24 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       !name.trim() && t("imię i nazwisko"), !phone.trim() && t("telefon"), !email.trim() && t("e-mail")
     ].filter(Boolean);
     if(missing.length){ setMessage(`${t("Uzupełnij")}: ${missing.join(", ")}.`); return; }
+    if(!emailValid){ setMessage(t("Podaj poprawny adres e-mail.")); return; }
+    if(!phoneValid){ setMessage(t("Podaj poprawny numer telefonu.")); return; }
     if(!routeReady){ setMessage(routeError || t("Poczekaj na obliczenie dojazdu dla podanego adresu.")); return; }
+    if(additionalStopBusy || !additionalStopQuote){setMessage(t("Poczekaj na aktualną wycenę trasy."));return;}
     if(serviceType==="roundtrip"&&(!returnDate||!returnTime)){ setMessage(t("Dla przejazdu w obie strony podaj datę i godzinę powrotu.")); return; }
     if(serviceType==="roundtrip"&&!roundtripScheduleReady()){ setMessage(t("Termin powrotu musi być późniejszy niż wyjazd.")); return; }
     if(invoice&&nip10(nip).length!==10){ setMessage(t("Podaj poprawny 10-cyfrowy NIP.")); return; }
-    if(additionalStopEnabled&&(!additionalStopAddress.trim()||(!additionalStopPrimary&&!(serviceType==="roundtrip"&&additionalStopReturn))||!additionalStopQuote)){ setMessage(t("Poczekaj na poprawne obliczenie dodatkowego przystanku.")); return; }
+    if(multiStopActive && (![...routeStopsOut,...routeStopsBack].every(s=>s.trim().length>=5)||!additionalStopQuote)){setMessage(t("Poczekaj na poprawną wycenę dodatkowych adresów."));return;}
+    if(!multiStopActive&&additionalStopEnabled&&(!additionalStopAddress.trim()||(!additionalStopPrimary&&!(serviceType==="roundtrip"&&additionalStopReturn))||!additionalStopQuote)){ setMessage(t("Poczekaj na poprawne obliczenie dodatkowego przystanku.")); return; }
     setSaving(true); setMessage("");
     const tracking = readGrowthTracking();
     try {
     const r=await fetchCustomer("/api/bookings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
       serviceType,address,airport,vehicleType:vehicle,passengers,distanceKm,travelDate,travelTime,
       returnDate,returnTime,flightNumber:flight,returnFlightNumber:returnFlight,
-      additionalStopAddress:additionalStopEnabled?additionalStopAddress:null,additionalStopPrimary:additionalStopEnabled&&additionalStopPrimary,additionalStopReturn:additionalStopEnabled&&serviceType==="roundtrip"&&additionalStopReturn,
-      locale,customerName:name,phone,email,invoiceRequired:invoice,companyNip:invoice?nip10(nip):null,paymentMethod,onlinePaymentRequested,notes:notes||null,
+      ...(multiStopActive?{routeStops:{outbound:routeStopsOut,inbound:serviceType==="roundtrip"?routeStopsBack:[]}}:{}),
+      additionalStopAddress:multiStopActive?null:additionalStopEnabled?additionalStopAddress:null,additionalStopPrimary:!multiStopActive&&additionalStopEnabled&&additionalStopPrimary,additionalStopReturn:!multiStopActive&&additionalStopEnabled&&serviceType==="roundtrip"&&additionalStopReturn,
+      expectedTotal:quote.total,locale,customerName:name,phone,email,invoiceRequired:invoice,companyNip:invoice?nip10(nip):null,paymentMethod,onlinePaymentRequested,notes:notes||null,
       tracking,
       funnelSessionId: growthFunnelSessionId()
     })});
@@ -329,10 +359,28 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const renderRouteStatus = () => airport!=="other" && <div aria-live="polite">
     {routeBusy && <div className="route-status">{t("Obliczanie dojazdu do adresu...")}</div>}
     {routeError && <div className="booking-error">{routeError}<br/><button type="button" className="btn secondary" onClick={()=>setRouteRetry(n=>n+1)}>{t("OBLICZ PONOWNIE")}</button></div>}
-    {routeReady && <div className="route-status ok">{t("Dojazd z bazy w Książenicach:")}{distanceKm.toFixed(1)} {t("km · 40 km w cenie.")}</div>}
+    {routeReady && <div className="route-status ok">{t("Dojazd z bazy w centrum Rybnika:")}{distanceKm.toFixed(1)} {t("km · 30 km dojazdu i do 10 km objazdu w cenie.")}</div>}
   </div>;
 
-  const renderAdditionalStopBox = () => !additionalStopEnabled ? <button type="button" className="btn secondary additional-stop-toggle" onClick={()=>setAdditionalStopEnabled(true)}>{t("+ DODAJ DODATKOWY ADRES / PRZYSTANEK")}</button> : <div className="additional-stop-box">
+  const renderAdditionalStopBox = () => <div className="additional-stop-box">
+    <strong>{t("Dodatkowe adresy / przystanki")}</strong>
+    {([
+      { label:t("Wyjazd"), stops:routeStopsOut, update:setRouteStopsOut },
+      ...(serviceType==="roundtrip" ? [{label:t("Powrót"),stops:routeStopsBack,update:setRouteStopsBack}] : [])
+    ]).map(section=><div key={section.label}>
+      <p>{section.label}</p>
+      {section.stops.map((stop,index)=><div className="row" key={index} style={{gap:6}}>
+        <RouteStopInput locale={locale} label={section.label+" "+(index+1)} placeholder={t("Wpisz adres przystanku")} value={stop} onChange={v=>section.update(section.stops.map((s,i)=>i===index?v:s))}/>
+        <button type="button" className="btn secondary" disabled={index===0} onClick={()=>section.update(section.stops.map((s,i)=>i===index-1?section.stops[index]:i===index?section.stops[index-1]:s))}>↑</button>
+        <button type="button" className="btn secondary" disabled={index===section.stops.length-1} onClick={()=>section.update(section.stops.map((s,i)=>i===index+1?section.stops[index]:i===index?section.stops[index+1]:s))}>↓</button>
+        <button type="button" className="btn secondary" onClick={()=>section.update(section.stops.filter((_,i)=>i!==index))}>×</button>
+      </div>)}
+      <button type="button" className="btn secondary" disabled={routeStopsOut.length+routeStopsBack.length>=10}
+        onClick={()=>{setAdditionalStopEnabled(false);section.update([...section.stops,""]);}}>{t("+ DODAJ ADRES")}</button>
+    </div>)}
+    {multiStopActive && <div className="route-status">{additionalStopBusy?t("Obliczanie objazdu..."):additionalStopError|| (additionalStopQuote ? t("Wyliczono trasę ze wszystkimi przystankami.") : t("Uzupełnij adresy."))}</div>}
+  </div>;
+  const renderLegacyAdditionalStopBox = () => !additionalStopEnabled ? <button type="button" className="btn secondary additional-stop-toggle" onClick={()=>setAdditionalStopEnabled(true)}>{t("+ DODAJ DODATKOWY ADRES / PRZYSTANEK")}</button> : <div className="additional-stop-box">
     <div className="additional-stop-head"><div><strong>{t("Dodatkowy adres / przystanek")}</strong><small>{t("+20,00 zł za każdy użyty kierunek. Dopłata kilometrowa tylko za faktyczny objazd poza normalną trasę.")}</small></div><button type="button" className="btn secondary" onClick={()=>{setAdditionalStopEnabled(false);setAdditionalStopAddress("");setAdditionalStopPrimary(true);setAdditionalStopReturn(false);setAdditionalStopSuggestions([]);setAdditionalStopQuote(null);setAdditionalStopError("");}}>{t("USUŃ")}</button></div>
     <label>{t("Adres dodatkowego przystanku")}<input value={additionalStopAddress} onChange={e=>setAdditionalStopAddress(e.target.value)} autoComplete="off" placeholder={t("Wpisz drugi adres")}/>{additionalStopSuggestions.length>0&&<div className="address-suggestions">{additionalStopSuggestions.slice(0,5).map((x,i)=><button key={x.placeId??i} type="button" onClick={()=>{setAdditionalStopAddress(x.text??"");setAdditionalStopSuggestions([]);}}>{x.text}</button>)}</div>}</label>
     {serviceType==="roundtrip"?<div className="additional-stop-directions"><label><input type="checkbox" checked={additionalStopPrimary} onChange={e=>setAdditionalStopPrimary(e.target.checked)}/> {t("Wyjazd na lotnisko (+20 zł)")}</label><label><input type="checkbox" checked={additionalStopReturn} onChange={e=>setAdditionalStopReturn(e.target.checked)}/> {t("Powrót z lotniska (+20 zł)")}</label></div>:<p className="muted">{t("Przystanek dotyczy tego przejazdu · +20,00 zł.")}</p>}
@@ -369,6 +417,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
 
       {step===2&&<section className="card wizard-card">
         <h1>{t("Trasa i lotnisko")}</h1>
+        {plannerImported&&<p className="route-status ok" role="status">{t("Adres i godzina wyjazdu zostały uzupełnione na podstawie planera. Sprawdź je przed rezerwacją.")}</p>}
         <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}
           <input value={address} onChange={e=>setAddress(e.target.value)} placeholder={t("Wpisz adres")}/>
           {suggestions.length>0&&<div className="address-suggestions">{suggestions.slice(0,5).map((s,i)=><button key={s.placeId??i} type="button" onClick={()=>chooseAddress(s.text??"")}>{s.text}</button>)}</div>}
@@ -409,9 +458,9 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       {step===5&&<section className="card wizard-card">
         <h1>{t("Twoje dane")}</h1>
         <div className="grid">
-          <label>{t("Imię i nazwisko")}<input value={name} onChange={e=>setName(e.target.value)}/></label>
-          <label>{t("Telefon")}<input value={phone} onChange={e=>setPhone(e.target.value)}/></label>
-          <label>{t("E-mail")}<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label>{t("Imię i nazwisko")}<input autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label>
+          <label>{t("Telefon")}<input type="tel" autoComplete="tel" inputMode="tel" aria-invalid={Boolean(phone.trim()) && !phoneValid} value={phone} onChange={e=>{setPhone(e.target.value);if(message===t("Podaj poprawny numer telefonu."))setMessage("");}}/>{phone.trim() && !phoneValid && <small role="status" style={{display:"block",color:"#ffb8b8",marginTop:6}}>{t("Podaj poprawny numer telefonu.")}</small>}</label>
+          <label>{t("E-mail")}<input type="email" autoComplete="email" inputMode="email" aria-invalid={Boolean(email.trim()) && !emailValid} value={email} onChange={e=>{setEmail(e.target.value);if(message===t("Podaj poprawny adres e-mail."))setMessage("");}}/>{email.trim() && !emailValid && <small role="status" style={{display:"block",color:"#ffb8b8",marginTop:6}}>{t("Podaj poprawny adres e-mail.")}</small>}</label>
           <label>{t("Faktura VAT")}<select value={invoice?"1":"0"} onChange={e=>{const n=e.target.value==="1";setInvoice(n);if(!n)setNip("");}}><option value="0">{t("Nie")}</option><option value="1">{t("Tak, +8%")}</option></select></label>
           {invoice&&<label>NIP<input inputMode="numeric" maxLength={10} value={nip} onChange={e=>setNip(nip10(e.target.value))}/></label>}
         </div>
@@ -441,7 +490,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
           {serviceType==="roundtrip"&&<div><span>{t("Powrót")}</span><strong>{returnDate} {returnTime}</strong></div>}
           <div><span>{t("Pojazd")}</span><strong>{vehicle==="car"?t("Samochód osobowy"):t("Bus do 8 osób")}</strong></div>
           <div><span>{t("Pasażerowie")}</span><strong>{passengers}</strong></div>
-          {additionalStopEnabled&&additionalStopAddress&&<div><span>{t("Dodatkowy przystanek")}</span><strong>{additionalStopAddress}</strong></div>}
+          {!multiStopActive&&additionalStopEnabled&&additionalStopAddress&&<div><span>{t("Dodatkowy przystanek")}</span><strong>{additionalStopAddress}</strong></div>}
           {quote.stopFee>0&&<div><span>{t("Opłata za przystanek")}</span><strong>{quote.stopFee.toFixed(2)} zł</strong></div>}
           {quote.stopExtraKm>0&&<div><span>{t("Objazd poza trasą")}</span><strong>{quote.stopExtraKm.toFixed(1)} km · {quote.stopExtra.toFixed(2)} zł</strong></div>}
           <div><span>{t("Płatność")}</span><strong>{paymentMethodText}</strong></div>
@@ -489,9 +538,9 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       </div>
       <h3>{t("Dane klienta")}</h3>
       <div className="grid">
-        <label>{t("Imię i nazwisko")}<input value={name} onChange={e=>setName(e.target.value)}/></label>
-        <label>{t("Telefon")}<input value={phone} onChange={e=>setPhone(e.target.value)}/></label>
-        <label>{t("E-mail")}<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+        <label>{t("Imię i nazwisko")}<input autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label>
+        <label>{t("Telefon")}<input type="tel" autoComplete="tel" inputMode="tel" aria-invalid={Boolean(phone.trim()) && !phoneValid} value={phone} onChange={e=>{setPhone(e.target.value);if(message===t("Podaj poprawny numer telefonu."))setMessage("");}}/>{phone.trim() && !phoneValid && <small role="status" style={{display:"block",color:"#ffb8b8",marginTop:6}}>{t("Podaj poprawny numer telefonu.")}</small>}</label>
+        <label>{t("E-mail")}<input type="email" autoComplete="email" inputMode="email" aria-invalid={Boolean(email.trim()) && !emailValid} value={email} onChange={e=>{setEmail(e.target.value);if(message===t("Podaj poprawny adres e-mail."))setMessage("");}}/>{email.trim() && !emailValid && <small role="status" style={{display:"block",color:"#ffb8b8",marginTop:6}}>{t("Podaj poprawny adres e-mail.")}</small>}</label>
         <label>{t("Faktura VAT")}<select value={invoice?"1":"0"} onChange={e=>setInvoice(e.target.value==="1")}><option value="0">{t("Nie")}</option><option value="1">{t("Tak, +8%")}</option></select></label>
         {invoice&&<label>NIP<input inputMode="numeric" maxLength={10} value={nip} onChange={e=>setNip(nip10(e.target.value))}/></label>}
       </div>
@@ -523,7 +572,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         {serviceType==="roundtrip"&&<div className="row"><span>{t("Powrót")}</span><strong>{returnDate||"—"} {returnTime||""}</strong></div>}
         <div className="row"><span>{t("Cena bazowa")}</span><strong>{quote.base.toFixed(2)} zł</strong></div>
         <div className="row"><span>{t("Dopłata")}</span><strong>{quote.extra.toFixed(2)} zł</strong></div>
-        {additionalStopEnabled&&additionalStopAddress&&<div className="row"><span>{t("Dodatkowy przystanek")}</span><strong style={{textAlign:"right",maxWidth:"60%"}}>{additionalStopAddress}</strong></div>}
+        {!multiStopActive&&additionalStopEnabled&&additionalStopAddress&&<div className="row"><span>{t("Dodatkowy przystanek")}</span><strong style={{textAlign:"right",maxWidth:"60%"}}>{additionalStopAddress}</strong></div>}
         {quote.stopFee>0&&<div className="row"><span>{t("Opłata za przystanek")}</span><strong>{quote.stopFee.toFixed(2)} zł</strong></div>}
         {quote.stopExtraKm>0&&<div className="row"><span>{t("Objazd poza trasą")}</span><strong>{quote.stopExtraKm.toFixed(1)} km · {quote.stopExtra.toFixed(2)} zł</strong></div>}
         <div className="row"><span>{t("VAT")}</span><strong>{quote.vat.toFixed(2)} zł</strong></div>

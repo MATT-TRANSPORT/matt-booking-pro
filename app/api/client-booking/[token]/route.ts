@@ -1,12 +1,18 @@
+import { quotePublicMultiStopRoute } from "@/lib/publicRouteQuote";
+import {publicRouteSnapshot} from "@/lib/multiStopRoutes";
+import {PUBLIC_BOOKING_BASE_ADDRESS} from "@/lib/bookingRouteBase";
+import {calculateQuote} from "@/lib/pricing";
+import {bookingRouteText} from "@/lib/bookingRoute";
 import { customerJson, requestCustomerLocale } from "@/lib/customerErrors";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMattEmail } from "@/lib/email";
 import { getAirportPricing } from "@/lib/airportPricingServer";
-import { expireCheckoutSession } from "@/lib/stripeServer";
+import { expireCheckoutSession, expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncBookingCalendar } from "@/lib/googleCalendar";
 import { sendBookingNotification } from "@/lib/customerNotifications";
 import { cancelledEmail } from "@/lib/emailTemplates";
+import { quoteWithSavedBillingLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { sendDriverPush } from "@/lib/pushServer";
 
@@ -99,11 +105,14 @@ export async function PATCH(
  responseLocale=requestCustomerLocale(req,body?.locale);
   const wasPaid = booking.payment_status === "paid";
   const isB2B = Boolean(booking.company_id);
+  if (isB2B && (wasPaid || ["review", "refunded"].includes(booking.payment_status) || booking.payment_paid_at || booking.payment_intent_id)) {
+    return json({ error: "Skontaktuj się z MATT TRANSPORT, aby zmienić rezerwację z zaksięgowaną płatnością." }, { status: 409 });
+  }
   const passengers = Math.max(1, Math.min(8, Number(body.passengers ?? booking.passengers)));
   const vehicleType = passengers > 3 ? "bus" : String(body.vehicleType ?? booking.vehicle_type);
   const pickupAddress = String(body.pickupAddress ?? booking.pickup_address).trim();
 
-  let invoiceRequired = isB2B ? true : Boolean(body.invoiceRequired);
+  let invoiceRequired = isB2B ? true : Boolean(body.invoiceRequired ?? booking.invoice_required);
   const nip = !isB2B && invoiceRequired ? cleanNip(body.companyNip) : booking.company_nip ?? null;
 
   if (!isB2B && invoiceRequired && nip?.length !== 10) {
@@ -125,19 +134,24 @@ export async function PATCH(
   let priceChanged = false;
   let pricingUpdate: Record<string, unknown> = {};
 
-  if (isB2B) {
+  if (!routeChanged && vehicleType === booking.vehicle_type && invoiceRequired === Boolean(booking.invoice_required || isB2B)) {
+    // Contact/date edits retain the agreed fare, including confirmed and paid bookings.
+  } else if (isB2B) {
     try {
       // B2B zawsze przeliczamy po siedzibie kontrahenta i po wersji warunków
       // zapisanej na tej rezerwacji. Klient nie może podać własnego dystansu/ceny.
-      const quote = await calculateCompanyQuote(admin, {
+      const baseQuote = await calculateCompanyQuote(admin, {
         companyId: booking.company_id,
         pickupAddress,
         airportKey: airport,
         vehicleType,
         serviceType: booking.service_type,
         termsId: booking.company_pricing_terms_id || null,
+        routeStops: booking.pricing_snapshot?.route_stops,
+        additionalStopAddress: booking.additional_stop_address, additionalStopPrimary: booking.additional_stop_primary, additionalStopReturn: booking.additional_stop_return,
         allowInactiveAirport: true
       });
+      const quote = quoteWithSavedBillingLines(baseQuote, booking.pricing_snapshot);
       pricingUpdate = bookingPricingFields(quote);
       total = quote.gross;
       const oldGross = Number(booking.price_gross ?? booking.total_price ?? 0);
@@ -149,30 +163,42 @@ export async function PATCH(
       );
     }
   } else {
-    // B2C: zachowujemy dotychczasowy model. Zmiana adresu wymaga ponownego
-    // potwierdzenia, a dystans pozostaje kontrolowany przez MATT.
-    const multiplier = booking.service_type === "roundtrip" ? 2 : 1;
-    const unitPrice = vehicleType === "bus" ? airportPricing.bus_price : airportPricing.car_price;
-    const base = Number(unitPrice) * multiplier;
-    const extra = Math.max(0, Number(booking.distance_km ?? 0) - 40) * 2.4 * multiplier;
-    const subtotal = base + extra;
-    const vat = invoiceRequired ? subtotal * 0.08 : 0;
-    total = subtotal + vat;
-    pricingUpdate = {
-      base_price: base,
-      extra_price: extra,
-      vat_price: vat,
-      total_price: total
+    const saved=booking.pricing_snapshot;
+    const stops=saved?.route_stops ?? {
+      outbound: booking.additional_stop_address && booking.additional_stop_primary ? [booking.additional_stop_address] : [],
+      inbound: booking.additional_stop_address && booking.additional_stop_return ? [booking.additional_stop_address] : []
     };
-    priceChanged =
-      Math.round(Number(booking.total_price || 0) * 100) !== Math.round(total * 100);
+    try {
+      // For a date/contact edit the saved route remains authoritative.
+      const updatedRoute=await quotePublicMultiStopRoute({
+        baseAddress:PUBLIC_BOOKING_BASE_ADDRESS, pickupAddress,airportAddress:airportPricing.route_address,
+        serviceType:booking.service_type,outboundStops:stops.outbound,inboundStops:stops.inbound
+      });
+      const snapshot=updatedRoute ? { ...publicRouteSnapshot(booking.service_type,updatedRoute), billable_km:updatedRoute.billableKm,
+        pickup_billable_km:updatedRoute.pickupBillableKm, stop_billable_km:updatedRoute.stopBillableKm, free_pickup_km:30 } : saved;
+      const q=calculateQuote({serviceType:booking.service_type,airport,vehicleType,distanceKm:0,invoiceRequired,
+        pickupBillableKm:Number(snapshot.pickup_billable_km ?? 0),
+        additionalStopCount:stops.outbound.length+stops.inbound.length,additionalStopExtraKm:Number(snapshot.stop_billable_km ?? snapshot.route_detour_km),
+        priceRow:{car:airportPricing.car_price,bus:airportPricing.bus_price}});
+      total=q.totalPrice;priceChanged=Math.round(total*100)!==Math.round(Number(booking.total_price)*100);
+      pricingUpdate={pricing_snapshot:snapshot,base_price:q.basePrice,extra_price:q.extraPrice,
+        additional_stop_fee:q.additionalStopFee,additional_stop_extra_price:q.additionalStopExtraPrice,
+        ...(updatedRoute ? {additional_stop_primary_extra_km:booking.service_type==="from_airport" ? updatedRoute.inbound.detourKm : updatedRoute.outbound.detourKm,
+          additional_stop_return_extra_km:booking.service_type==="roundtrip" ? updatedRoute.inbound.detourKm : 0} : {}),
+        total_price:total,vat_price:q.vatPrice};
+    } catch {return json({error:"Nie udało się obliczyć trasy."},{status:400});}
   }
 
   const vehicleChanged = String(booking.vehicle_type ?? "") !== vehicleType;
   const requiresReconfirmation = routeChanged || dateChanged || vehicleChanged || priceChanged;
 
   if (requiresReconfirmation && !wasPaid) {
-    await expireCheckoutSession(booking.payment_checkout_session_id);
+    try {
+      if (isB2B) await expireCheckoutSessionForChange(booking.payment_checkout_session_id);
+      else await expireCheckoutSession(booking.payment_checkout_session_id);
+    } catch {
+      return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
+    }
   }
 
   const newStatus = requiresReconfirmation ? "pending" : booking.status;
@@ -255,13 +281,13 @@ export async function PATCH(
     updated_at: new Date().toISOString()
   };
 
-  const { data: updated, error } = await admin
-    .from("bookings")
-    .update(update)
-    .eq("id", booking.id)
-    .select("*")
-    .single();
+  let save = admin.from("bookings").update(update).eq("id", booking.id);
+  if (isB2B) save = booking.updated_at == null ? save.is("updated_at", null) : save.eq("updated_at", booking.updated_at);
+  const { data: updated, error } = await save.select("*").single();
 
+  if (isB2B && error?.code === "PGRST116") {
+    return json({ error: "Rezerwacja została zmieniona. Odśwież stronę i spróbuj ponownie." }, { status: 409 });
+  }
   if (error || !updated) {
     return json({ error: error?.message || "Błąd zapisu." }, { status: 500 });
   }
@@ -313,10 +339,7 @@ export async function PATCH(
     Number(booking.passengers || 0) !== Number(updated.passengers || 0);
 
   if (booking.driver_id && driverRelevantChange) {
-    const routeText =
-      updated.service_type === "from_airport"
-        ? `${updated.airport_label} → ${updated.pickup_address}`
-        : `${updated.pickup_address} → ${updated.airport_label}`;
+    const routeText = bookingRouteText(updated);
 
     await sendDriverPush(admin, booking.driver_id, {
       title: "⚠ KURS ZMIENIONY PRZEZ KLIENTA",
