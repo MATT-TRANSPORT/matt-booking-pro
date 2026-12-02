@@ -22,10 +22,10 @@ const formLines = (lines: BillingLine[]) => lines.map((line, id) => ({
 }));
 
 export default function AdminCompanyBookingEdit({
-  bookingId, version, initial, airports, completed, financiallyLocked
+  bookingId, version, initial, airports, completed, financiallyLocked, allowPaymentEdit = false
 }: {
   bookingId: string; version: string | null; initial: CompanyBookingEditValues;
-  airports: { key: string; label: string }[]; completed: boolean; financiallyLocked: boolean;
+  airports: { key: string; label: string }[]; completed: boolean; financiallyLocked: boolean; allowPaymentEdit?: boolean;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -124,7 +124,12 @@ export default function AdminCompanyBookingEdit({
             value={values.passengers || ""} required onChange={(event) => setField("passengers", Number(event.target.value))} /></label>
           {textField("customer_name", "text", true)}
           {textField("phone", "tel")}
-          {textField("email", "email")}
+          {textField("email", "email", values.payment_method === "client_online")}
+          {allowPaymentEdit && <label>Sposób płatności<select value={values.payment_method === "sl_company_online" && initial.payment_method === "employee_payment" ? "employee_payment" : values.payment_method} onChange={(event) => setField("payment_method", event.target.value === "employee_payment" ? "sl_company_online" : event.target.value)}>
+            <option value="company_transfer">Faktura SL Poland</option>
+            <option value={initial.payment_method === "employee_payment" ? "employee_payment" : "sl_company_online"}>Płatność online SL Poland</option>
+            <option value="client_online">Płatność online klienta</option>
+          </select></label>}
         </div>}
         {!completed && <div className="admin-action-grid" style={{ marginTop: 12 }}>
           {textField("travel_date", "date", true)}

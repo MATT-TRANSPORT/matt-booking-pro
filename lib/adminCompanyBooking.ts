@@ -37,6 +37,7 @@ export function companyBookingEditValues(booking: any) {
     flight_number: normalizeFlightNumber(booking.flight_number),
     return_flight_number: normalizeFlightNumber(booking.return_flight_number),
     notes: String(booking.notes ?? ""),
+    payment_method: String(booking.payment_method ?? "company_transfer"),
     outbound: normalizeRouteStops(savedStops?.outbound ?? (stop && booking.additional_stop_primary ? [stop] : [])),
     inbound: normalizeRouteStops(savedStops?.inbound ?? (stop && booking.additional_stop_return ? [stop] : [])),
     lines: readBillingLines(booking.pricing_snapshot?.manual_billing_lines ?? [])
@@ -54,7 +55,7 @@ export const editLabels: Record<keyof CompanyBookingEditValues, string> = {
   vehicle_type: "Kategoria pojazdu", customer_name: "Imię i nazwisko pasażera", phone: "Telefon",
   email: "E-mail", flight_number: "Numer lotu", return_flight_number: "Numer lotu powrotnego",
   notes: "Uwagi", outbound: "Przystanki pierwszego przejazdu", inbound: "Przystanki powrotne",
-  lines: "Pozycje rozliczeniowe"
+  lines: "Pozycje rozliczeniowe", payment_method: "Sposób płatności"
 };
 
 export function readCompanyBookingEdit(value: any): CompanyBookingEditValues {
@@ -96,6 +97,7 @@ export function readCompanyBookingEdit(value: any): CompanyBookingEditValues {
     flight_number: normalizeFlightNumber(field("flight_number", 24)),
     return_flight_number: roundtrip ? normalizeFlightNumber(field("return_flight_number", 24)) : "",
     notes: field("notes", 4000),
+    payment_method: field("payment_method", 32, true),
     outbound: normalizeRouteStops(value?.outbound), inbound: roundtrip ? normalizeRouteStops(value?.inbound) : [],
     lines: readBillingLines(value?.lines)
   };

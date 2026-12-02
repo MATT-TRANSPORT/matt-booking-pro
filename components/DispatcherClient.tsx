@@ -440,7 +440,7 @@ function PaymentSummary({ b }: { b: any }) {
   const status = String(b.payment_status || "pending").toLowerCase();
   const method = String(b.payment_method || "").toLowerCase();
   const payer = b.company_id
-    ? method === "employee_payment" ? "Firma · online" : "Firma · przelew"
+    ? method === "client_online" ? "Klient · online" : ["employee_payment", "sl_company_online"].includes(method) ? "Firma · online" : "Firma · przelew"
     : method === "online" || b.online_payment_requested ? "Klient · online"
     : method === "bank_transfer" ? "Klient · przelew" : "Klient · gotówka";
   const label = status === "paid" ? "✓ OPŁACONO"

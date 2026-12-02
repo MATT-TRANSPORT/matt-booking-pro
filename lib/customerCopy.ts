@@ -836,6 +836,11 @@ export const customerCopy: Record<string, [string, string, string]> = {
     "NEIN, BUCHUNG BEHALTEN",
     "NE, PONECHAT"
   ],
+  "Płatność online klienta": ["Passenger online payment", "Online-Zahlung des Fahrgasts", "Online platba cestujícího"],
+  "Płatność online SL Poland": ["SL Poland online payment", "Online-Zahlung durch SL Poland", "Online platba SL Poland"],
+  "Faktura SL Poland": ["Invoice to SL Poland", "Rechnung an SL Poland", "Faktura pro SL Poland"],
+  "Link do płatności otrzyma pasażer": ["The passenger will receive the payment link", "Der Fahrgast erhält den Zahlungslink", "Platební odkaz obdrží cestující"],
+  "Podaj e-mail pasażera dla płatności online klienta.": ["Enter the passenger's email address for passenger online payment.", "Geben Sie für die Online-Zahlung die E-Mail-Adresse des Fahrgasts ein.", "Pro online platbu cestujícího zadejte jeho e-mail."],
   "Płatność online firmy": [
     "Company online payment",
     "Online-Firmenzahlung",

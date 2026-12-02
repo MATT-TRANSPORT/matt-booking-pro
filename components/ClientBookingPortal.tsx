@@ -1,4 +1,5 @@
 "use client";
+import { companyPaymentMethodLabel } from "@/lib/companyPaymentMethod";
 import {bookingRouteText} from "@/lib/bookingRoute";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
@@ -1263,10 +1264,7 @@ export default function ClientBookingPortal({
               <span>{t("Płatność")}</span>
               <strong>
                 {b.company_id
-                  ? b.payment_method ===
-                    "employee_payment"
-                    ? t("Płatność online firmy")
-                    : t("🏢 Przelew firmowy").replace("🏢 ", "")
+                  ? t(companyPaymentMethodLabel(b.payment_method))
                   : b.payment_method ===
                       "online" ||
                     b.online_payment_requested

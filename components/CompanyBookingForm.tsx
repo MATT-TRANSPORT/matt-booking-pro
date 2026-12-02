@@ -1,4 +1,5 @@
 "use client";
+import { isSlPoland, type CompanyPaymentMethod } from "@/lib/companyPaymentMethod";
 import RouteStopInput from "./RouteStopInput";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
@@ -49,6 +50,7 @@ export default function CompanyBookingForm({
   const locale = useCustomerLocale();
   const t = (key: string) => customerText(key, locale);
   const { airports } = useAirportPricing();
+  const slPoland = isSlPoland(companyName);
   const employeeRows = Array.isArray(employees) ? employees : [];
   const [passengerMode, setPassengerMode] = useState<"existing" | "new">(
     employeeRows.length ? "existing" : "new"
@@ -76,7 +78,7 @@ export default function CompanyBookingForm({
   const [returnFlightNumber, setReturnFlightNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [paymentMethod, setPaymentMethod] =
-    useState<"company_transfer" | "employee_payment">("company_transfer");
+    useState<CompanyPaymentMethod>("company_transfer");
   const [paymentInitialized, setPaymentInitialized] = useState(false);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [routeStopsOut, setRouteStopsOut] = useState<string[]>([]);
@@ -207,7 +209,7 @@ export default function CompanyBookingForm({
       } else {
         setQuote(normalizeQuote(data));
         if (!paymentInitialized) {
-          setPaymentMethod(data.defaultPaymentMethod || "company_transfer");
+          setPaymentMethod(slPoland && data.defaultPaymentMethod === "employee_payment" ? "sl_company_online" : data.defaultPaymentMethod || "company_transfer");
           setPaymentInitialized(true);
         }
       }
@@ -233,6 +235,12 @@ export default function CompanyBookingForm({
       (!newEmployee.firstName || !newEmployee.lastName)
     ) {
       setMessage(t("Podaj imię i nazwisko nowego pracownika."));
+      return;
+    }
+
+    const passengerEmail = passengerMode === "new" ? newEmployee.email : employeeRows.find((employee) => employee.id === employeeId)?.email;
+    if (paymentMethod === "client_online" && !passengerEmail?.trim()) {
+      setMessage(t("Podaj e-mail pasażera dla płatności online klienta."));
       return;
     }
 
@@ -522,8 +530,11 @@ export default function CompanyBookingForm({
 
         <h3>{t("Płatność")}</h3>
         <div className="choice-grid">
-          <button type="button" className={`choice ${paymentMethod === "company_transfer" ? "active" : ""}`} onClick={() => { setPaymentMethod("company_transfer"); setPaymentInitialized(true); }}><strong>{t("🏢 Przelew firmowy")}</strong><small>{t("Rozliczenie zgodnie z warunkami firmy")}</small></button>
-          <button type="button" className={`choice ${paymentMethod === "employee_payment" ? "active" : ""}`} onClick={() => { setPaymentMethod("employee_payment"); setPaymentInitialized(true); }}><strong>{t("💳 Płatność online firmy")}</strong><small>{t("Administrator firmy płaci kartą / Stripe kwotę BRUTTO")}</small></button>
+          <button type="button" className={`choice ${paymentMethod === "company_transfer" ? "active" : ""}`} onClick={() => { setPaymentMethod("company_transfer"); setPaymentInitialized(true); }}><strong>{slPoland ? t("Faktura SL Poland") : t("🏢 Przelew firmowy")}</strong><small>{t("Rozliczenie zgodnie z warunkami firmy")}</small></button>
+          <button type="button" className={`choice ${["employee_payment", "sl_company_online"].includes(paymentMethod) ? "active" : ""}`} onClick={() => { setPaymentMethod(slPoland ? "sl_company_online" : "employee_payment"); setPaymentInitialized(true); }}><strong>{slPoland ? t("Płatność online SL Poland") : t("💳 Płatność online firmy")}</strong><small>{t("Administrator firmy płaci kartą / Stripe kwotę BRUTTO")}</small></button>
+          {slPoland && <button type="button" className={`choice ${paymentMethod === "client_online" ? "active" : ""}`} onClick={() => { setPaymentMethod("client_online"); setPaymentInitialized(true); }}>
+            <strong>{t("Płatność online klienta")}</strong><small>{t("Link do płatności otrzyma pasażer")}</small>
+          </button>}
         </div>
 
         <label style={{ marginTop: 18 }}>{t("Uwagi")}<textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

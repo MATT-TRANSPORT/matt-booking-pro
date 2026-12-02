@@ -1,3 +1,4 @@
+import { companyPaymentMethodLabel, permitsClientOnlinePayment } from "@/lib/companyPaymentMethod";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { apiAdmin } from "@/lib/apiAdmin";
@@ -68,6 +69,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const before = companyBookingEditValues(booking);
     const next = readCompanyBookingEdit(body.values);
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter((key) => !same(before[key], next[key]));
+    const methodChanged = changed.includes("payment_method");
+    if (methodChanged && (!["company_transfer", "employee_payment", "sl_company_online", "client_online"].includes(next.payment_method)
+        || !await permitsClientOnlinePayment(admin, booking.company_id))) {
+      return fail("Nieprawidłowy sposób płatności.");
+    }
+    if (next.payment_method === "client_online" && !next.email) {
+      return fail("Podaj e-mail pasażera dla płatności online klienta.");
+    }
     const completed = booking.status === "completed";
     const financiallyLocked = companyBookingFinancialLock(booking) || externalHold;
     const reprice = body.reprice === true || routeFields.some((key) => changed.includes(key));
@@ -143,11 +152,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const changes = changed.map((key) => {
-      const display = (value: unknown) => key === "lines" && Array.isArray(value)
+      const display = (value: unknown) => key === "payment_method" ? companyPaymentMethodLabel(value) : key === "lines" && Array.isArray(value)
         ? value.map((line) => `${line.label} (${line.kind === "discount" ? "−" : "+"}${formattedMoney(line.netCents / 100)} netto)`).join(", ") || "—"
         : (Array.isArray(value) ? value.join(" → ") : String(value ?? "").replace(/\s+/g, " ")) || "—";
       return `${editLabels[key]}: ${display(before[key])} → ${display(next[key])}`;
     });
+    if (methodChanged) changes.push("Zmiana sposobu płatności wymaga ponownego potwierdzenia.");
     if (quote) changes.push(`Przeliczono trasę: ${booking.distance_km ?? "—"} → ${quote.distanceKm} km`);
     if (quote || changed.includes("lines")) changes.push(`Brutto: ${formattedMoney(oldPrice)} → ${formattedMoney(price.gross)}`);
 

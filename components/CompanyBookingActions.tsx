@@ -1,4 +1,5 @@
 "use client";
+import { isSlPoland } from "@/lib/companyPaymentMethod";
 import { customerFetch } from "@/lib/customerFetch";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
 import { companyText } from "@/lib/companyCopy";
@@ -8,11 +9,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAirportPricing } from "@/lib/useAirportPricing";
 
-export default function CompanyBookingActions({ customerLocale, booking }: { customerLocale?: unknown; booking: any }) {
+export default function CompanyBookingActions({ customerLocale, booking, companyName }: { customerLocale?: unknown; booking: any; companyName?: string }) {
  const fetchCustomer=(input:RequestInfo|URL,init?:RequestInit)=>customerFetch(locale,input,init);
   const locale=useCustomerLocale(customerLocale);
   const t=(key:string)=>companyText(key,locale);
   const href=(path:string)=>withCustomerLocale(path,locale);
+  const slPoland = isSlPoland(companyName);
   const router = useRouter();
   const { airports } = useAirportPricing();
   const [editing, setEditing] = useState(false);
@@ -264,9 +266,10 @@ export default function CompanyBookingActions({ customerLocale, booking }: { cus
           )}
 
           <label>{t("Sposób płatności")}
-            <select value={form.paymentMethod} onChange={e => setForm({ ...form, paymentMethod: e.target.value })}>
-              <option value="company_transfer">{t("Przelew firmowy")}</option>
-              <option value="employee_payment">{t("Płatność online firmy")}</option>
+            <select value={slPoland && form.paymentMethod === "sl_company_online" && booking.payment_method === "employee_payment" ? "employee_payment" : form.paymentMethod} onChange={e => setForm({ ...form, paymentMethod: e.target.value === "employee_payment" && slPoland ? "sl_company_online" : e.target.value })}>
+              <option value="company_transfer">{t(slPoland ? "Faktura SL Poland" : "Przelew firmowy")}</option>
+              <option value={slPoland ? (booking.payment_method === "employee_payment" ? "employee_payment" : "sl_company_online") : "employee_payment"}>{t(slPoland ? "Płatność online SL Poland" : "Płatność online firmy")}</option>
+              {(slPoland || booking.payment_method === "client_online") && <option value="client_online">{t("Płatność online klienta")}</option>}
             </select>
           </label>
           <p className="muted">{t("Zmiana sposobu płatności wymaga ponownego potwierdzenia rezerwacji przez MATT TRANSPORT.")}</p>

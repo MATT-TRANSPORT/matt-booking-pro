@@ -1,3 +1,4 @@
+import { companyCanPayOnline } from "@/lib/companyPaymentMethod";
 import { customerJson, requestCustomerLocale } from "@/lib/customerErrors";
 import { resolveCustomerLocale } from "@/lib/bookingLocale";
 import { NextRequest, NextResponse } from "next/server";
@@ -53,7 +54,7 @@ export async function POST(
 
   // Wartość employee_payment zachowujemy w bazie dla kompatybilności wstecznej,
   // ale od v4.1 w UI oznacza ona po prostu PŁATNOŚĆ ONLINE FIRMY.
-  if (booking.payment_method !== "employee_payment") {
+  if (!companyCanPayOnline(booking.payment_method)) {
     return json(
       { error: "Ta rezerwacja jest rozliczana przelewem firmowym." },
       { status: 400 }

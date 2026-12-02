@@ -39,7 +39,7 @@ function safeSummary(booking: any) {
 function validateB2BEmployeePayment(booking: any) {
   if (!booking) return "Nie znaleziono rezerwacji. / Booking not found.";
   if (!booking.company_id) return "Ten link nie dotyczy rezerwacji firmowej. / This link is not for a company booking.";
-  if (booking.payment_method !== "employee_payment") {
+  if (!["employee_payment", "client_online"].includes(booking.payment_method)) {
     return "Ta rezerwacja jest rozliczana przelewem firmowym. / This booking is settled by company bank transfer.";
   }
   return null;

@@ -9,8 +9,9 @@ const {randomUUID}=require('node:crypto');
 const root=path.resolve(__dirname,'..');
 let writes=[],emails=[],adminAccess=0,afterCallbacks=[];
 let repeatSource=null, expiredSessions=[], strictExpiryFails=false;
+let companyName, passengerEmail, financialHold;
 const allRecords=[];
-function reset(){writes=[];emails=[];adminAccess=0;afterCallbacks=[];expiredSessions=[];strictExpiryFails=false}
+function reset(){writes=[];emails=[];adminAccess=0;afterCallbacks=[];expiredSessions=[];strictExpiryFails=false;companyName='Other Company';passengerEmail='test@example.invalid';financialHold=false}
 function query(table){
  let insert,update;
  const q={select(){return q},eq(){return q},limit(){return q},order(){return q},single(){return q},maybeSingle(){return q},insert(value){insert=value;return q},update(value){update=value;return q},
@@ -18,11 +19,11 @@ function query(table){
   if(update){writes.push({table,value:update});return {data:{...repeatSource,...update},error:null}}
   if(insert && table==='bookings' && JSON.parse(JSON.stringify(insert)).customer_email_normalized!==undefined) return {data:null,error:{message:'cannot insert a non-DEFAULT value into column customer_email_normalized'}};
   if(insert){writes.push({table,value:insert});return {data:{id:randomUUID(),booking_number:'TEST-ONLY',customer_access_token:'test-only',...insert},error:null}}
-  const rows={bookings:repeatSource,airport_pricing:{airport_key:'pyrzowice',label:'Katowice-Pyrzowice',route_address:'Test airport',car_price:290,bus_price:400,active:true},company_users:{company_id:'test-company',role:'admin'},company_employees:{id:'test-employee',first_name:'E2E TEST',last_name:'ONLY',email:'test@example.invalid'},companies:{email:'company@example.invalid'}};
+  const rows={bookings:repeatSource,airport_pricing:{airport_key:'pyrzowice',label:'Katowice-Pyrzowice',route_address:'Test airport',car_price:290,bus_price:400,active:true},company_users:{company_id:'test-company',role:'admin'},company_employees:{id:'test-employee',first_name:'E2E TEST',last_name:'ONLY',email:passengerEmail},companies:{email:'company@example.invalid',name:companyName}};
   return {data:rows[table]??null,error:null};
  }).then(resolve,reject)}};return q;
 }
-const admin={from:query};
+const admin={from:query,rpc:async()=>({data:financialHold,error:null})};
 const originalLoad=Module._load;
 Module._load=function(id,parent,isMain){
  if(id==='next/server')return {NextResponse:{json:(body,init={})=>new Response(JSON.stringify(body),{status:init.status||200,headers:{'content-type':'application/json'}})},after:callback=>{afterCallbacks.push(callback)}};
@@ -159,4 +160,43 @@ test('public roundtrip persists the quoted stops and charges the detour only onc
  const row=writes.find(w=>w.table==="bookings").value;
  assert.deepEqual(row.pricing_snapshot.route_stops,stops);assert.equal(row.total_price,860);
  assert.ok(emails.some(m=>m.html?.includes("A Street → B Street")));
+});
+
+test("SL Poland may choose distinct company and passenger checkout when creating a booking", async () => {
+  for (const paymentMethod of ["company_transfer", "sl_company_online", "client_online"]) {
+    reset(); companyName = "SL Poland Sp. z o.o.";
+    const response = await routes.company(request({ ...base, paymentMethod }, "pl"));
+    assert.equal(response.status, 200);
+    assert.equal(writes.find(record => record.table === "bookings").value.payment_method, paymentMethod);
+  }
+  reset(); companyName = "SL Poland Sp. z o.o."; passengerEmail = "";
+  assert.equal((await routes.company(request({ ...base, paymentMethod: "client_online" }, "pl"))).status, 400);
+  assert.equal(writes.length, 0);
+  reset();
+  assert.equal((await routes.company(request({ ...base, paymentMethod: "client_online" }, "pl"))).status, 403);
+  assert.equal(writes.length, 0);
+});
+
+test("changing SL Poland to passenger checkout expires the old session and requires confirmation", async () => {
+  reset(); companyName = "SL Poland Sp. z o.o.";
+  repeatSource = {
+    id: "sl-test", status: "confirmed", payment_status: "pending", payment_method: "sl_company_online",
+    payment_checkout_session_id: "cs_test_company", updated_at: "revision", email: passengerEmail,
+    service_type: "roundtrip", pickup_address: base.address, airport_key: base.airport,
+    vehicle_type: base.vehicleType, passengers: base.passengers, travel_date: base.travelDate, travel_time: base.travelTime,
+    return_date: base.returnDate, return_time: base.returnTime, price_gross: 864
+  };
+  const ctx = { params: Promise.resolve({ id: repeatSource.id }) };
+  const body = { ...base, action: "update", paymentMethod: "client_online" };
+  financialHold = true;
+  assert.equal((await repeatBooking(request(body, "pl"), ctx)).status, 409);
+  assert.deepEqual(expiredSessions, []);
+  financialHold = false;
+  const response = await repeatBooking(request(body, "pl"), ctx);
+  assert.equal(response.status, 200);
+  const updated = await response.json();
+  assert.equal(updated.payment_method, "client_online");
+  assert.equal(updated.status, "pending");
+  assert.equal(updated.payment_checkout_session_id, null);
+  assert.deepEqual(expiredSessions, ["cs_test_company"]);
 });

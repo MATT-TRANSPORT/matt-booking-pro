@@ -1,4 +1,5 @@
 "use client";
+import { stablePaymentUrl } from "@/lib/payment";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -116,6 +117,13 @@ export default function OnlinePaymentCard({
       return;
     }
 
+    if (booking.company_id && booking.payment_method === "client_online") {
+      const url = stablePaymentUrl(booking);
+      if (url) window.location.href = url;
+      setBusy(false);
+      return;
+    }
+
     try {
       const response = await fetchCustomer(
         `/api/payments/checkout/${booking.customer_access_token}`,
@@ -159,7 +167,7 @@ export default function OnlinePaymentCard({
     }
   }
 
-  if (!eligible || booking.company_id) return null;
+  if (!eligible || (booking.company_id && booking.payment_method !== "client_online")) return null;
 
   return (
     <div

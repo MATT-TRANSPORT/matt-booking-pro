@@ -1,3 +1,4 @@
+import { companyPaymentMethodLabel, isSlPoland } from "@/lib/companyPaymentMethod";
 import AdminCompanyBookingEdit from "@/components/AdminCompanyBookingEdit";
 import { canEditCompanyBooking, companyBookingEditValues, companyBookingFinancialLock } from "@/lib/adminCompanyBooking";
 import { getAirportCatalog } from "@/lib/airportPricingServer";
@@ -61,10 +62,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const general = Boolean(booking.destination_address) || booking.booking_source === "public_general";
 
   const allowB2BEdit = profile.role === "admin" && canEditCompanyBooking(booking);
-  const [airports, financialHold] = allowB2BEdit ? await Promise.all([
+  const [airports, financialHold, paymentCompany] = allowB2BEdit ? await Promise.all([
     getAirportCatalog(s),
-    s.rpc("admin_b2b_has_financial_hold", { p_id: id })
-  ]) : [[], null];
+    s.rpc("admin_b2b_has_financial_hold", { p_id: id }),
+    s.from("companies").select("name").eq("id", booking.company_id).maybeSingle()
+  ]) : [[], null, null];
 
   const { data: bookingDocuments } = booking.company_id
     ? await s.from("company_booking_documents").select("*").eq("booking_id", id).order("created_at", { ascending: false })
@@ -156,7 +158,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <div><span>Cena bazowa netto</span><strong>{Number(booking.base_price).toFixed(2)} zł</strong></div>
               {!general && <div><span>Dopłata za km netto</span><strong>{Number(booking.extra_price).toFixed(2)} zł</strong></div>}
               {!general && <div><span>VAT {Number(booking.vat_rate ?? 8).toFixed(0)}%</span><strong>{Number(booking.vat_price).toFixed(2)} zł</strong></div>}
-              <div><span>Sposób płatności</span><strong>{booking.payment_method === "employee_payment" ? "Płatność online firmy" : "Przelew firmowy"}</strong></div>
+              <div><span>Sposób płatności</span><strong>{companyPaymentMethodLabel(booking.payment_method)}</strong></div>
               <div><span>Status płatności</span><strong>{paymentStatusShort(booking)}</strong></div>
               <div className="detail-total"><span>Razem brutto</span><strong>{displayAmount.toFixed(2)} zł</strong></div>
             </div>
@@ -185,6 +187,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           initial={companyBookingEditValues(booking)}
           airports={airports.map((airport) => ({ key: airport.airport_key, label: airport.label }))}
           completed={booking.status === "completed"}
+          allowPaymentEdit={isSlPoland(paymentCompany?.data?.name)}
           financiallyLocked={Boolean(financialHold?.data || financialHold?.error || companyBookingFinancialLock(booking))}
         />}
         <BookingAdminActions
