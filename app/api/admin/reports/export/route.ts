@@ -37,7 +37,9 @@ function paymentText(value: string) {
     transfer: "Przelew",
     online: "Online",
     company_transfer: "Przelew firmowy",
-    employee_payment: "Płatność online firmy"
+    employee_payment: "Płatność online firmy",
+    client_online: "Płatność online klienta",
+    sl_company_online: "Płatność online SL Poland"
   };
   return map[value] || value || "—";
 }

@@ -1,3 +1,4 @@
+import { isCompanyOnlinePayment } from "@/lib/companyPaymentMethod";
 import { bookingOrigin } from "@/lib/bookingOrigin";
 import { isTestEnvironment } from "@/lib/testEnvironment";
 import { withCustomerLocale } from "@/lib/bookingLocale";
@@ -26,7 +27,7 @@ export function onlinePaymentEligible(booking: any) {
   }
 
   // B2B: wartość legacy employee_payment od v4.1 oznacza płatność online firmy.
-  return booking.payment_method === "employee_payment";
+  return isCompanyOnlinePayment(booking.payment_method);
 }
 
 /** A completed journey that was explicitly configured for online payment but is still unpaid. */
@@ -73,7 +74,10 @@ export function appBaseUrl() {
 
 export function stablePaymentUrl(booking: any) {
   if (!booking?.customer_access_token) return null;
-  const company = Boolean(booking.company_id && booking.payment_method === "employee_payment");
+  if (booking.company_id && booking.payment_method === "sl_company_online") {
+    return booking.id ? withCustomerLocale(`${appBaseUrl()}/firma/rezerwacje/${encodeURIComponent(booking.id)}`, booking.customer_locale) : null;
+  }
+  const company = Boolean(booking.company_id && isCompanyOnlinePayment(booking.payment_method));
   const route = company ? "platnosc" : "rezerwacja";
   const suffix = company ? "" : "?pay=1";
   return withCustomerLocale(

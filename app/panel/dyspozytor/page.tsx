@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   if (selectedView === "active") bookingsQuery = bookingsQuery.not("status", "in", "(completed,cancelled)");
   if (selectedView === "completed") bookingsQuery = bookingsQuery.eq("status", "completed");
   if (selectedView === "cancelled") bookingsQuery = bookingsQuery.eq("status", "cancelled");
-  if (selectedView === "unpaid_online") bookingsQuery = bookingsQuery.eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment");
+  if (selectedView === "unpaid_online") bookingsQuery = bookingsQuery.eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment,payment_method.eq.client_online,payment_method.eq.sl_company_online");
 
   const [
     { data: bookings, error: bookingsError },
@@ -82,7 +82,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
     if (!current || rank > currentRank) alertByBookingLeg.set(key, alert);
   }
 
-  const { data: unpaidOnlineCandidates } = await s.from("bookings").select("id,company_id,payment_method,online_payment_requested,payment_status,status").eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment").limit(2000);
+  const { data: unpaidOnlineCandidates } = await s.from("bookings").select("id,company_id,payment_method,online_payment_requested,payment_status,status").eq("status", "completed").in("payment_status", ["pending", "failed", "review"]).or("payment_method.eq.online,online_payment_requested.eq.true,payment_method.eq.employee_payment,payment_method.eq.client_online,payment_method.eq.sl_company_online").limit(2000);
   const unpaidOnlineCount = (unpaidOnlineCandidates ?? []).filter(isCompletedOnlineUnpaid).length;
 
   const { data: lastRun } = await s.from("flight_monitor_runs").select("*").order("started_at", { ascending: false }).limit(1).maybeSingle();

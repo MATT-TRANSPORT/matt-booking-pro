@@ -10,7 +10,7 @@ export function driverPaymentDue(booking: any, leg: "primary" | "return" = "prim
   const settled = status === "paid";
   const review = status === "review";
   const refunded = status === "refunded";
-  const online = method === "online" || method === "employee_payment" || Boolean(booking?.online_payment_requested);
+  const online = method === "online" || ["employee_payment", "client_online", "sl_company_online"].includes(method) || Boolean(booking?.online_payment_requested);
   const transfer = method === "bank_transfer";
   const cash = !company && !online && !transfer && !settled && !review && !refunded && status !== "failed";
   const returnOfRoundtrip = leg === "return" && Boolean(booking?.return_date);
@@ -23,8 +23,8 @@ export function driverPaymentDue(booking: any, leg: "primary" | "return" = "prim
     label = "PŁATNOŚĆ DO WYJAŚNIENIA";
     note = "Skontaktuj się z dyspozytorem przed pobraniem kwoty.";
   } else if (company) {
-    label = method === "employee_payment" ? "PŁATNOŚĆ ONLINE FIRMY" : "ROZLICZENIE FIRMOWE";
-    note = "Nie pobieraj ceny przejazdu od pasażera; rozliczenie prowadzi firma.";
+    label = method === "client_online" ? "PŁATNOŚĆ ONLINE KLIENTA" : ["employee_payment", "sl_company_online"].includes(method) ? "PŁATNOŚĆ ONLINE FIRMY" : "ROZLICZENIE FIRMOWE";
+    note = method === "client_online" ? "Pasażer płaci przez link online. Nie pobieraj opłaty w pojeździe." : "Nie pobieraj ceny przejazdu od pasażera; rozliczenie prowadzi firma.";
   } else if (online) {
     label = "PŁATNOŚĆ ONLINE";
     note = "Klient płaci online — nie pobieraj ponownie bez potwierdzenia.";

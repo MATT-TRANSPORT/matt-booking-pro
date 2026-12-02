@@ -109,7 +109,7 @@ export default async function Page({
           <BookingDocumentsCard customerLocale={locale} bookingId={booking.id} documents={documents ?? []} />
         </div>
 
-        <CompanyBookingActions customerLocale={locale} booking={booking} />
+        <CompanyBookingActions customerLocale={locale} booking={booking} companyName={company.name} />
       </div>
     </main>
   );

@@ -27,7 +27,7 @@ async function recipientForBooking(
   admin: any,
   booking: any
 ) {
-  if (booking.company_id) {
+  if (booking.company_id && booking.payment_method !== "client_online") {
     const { data: company } = await admin
       .from("companies")
       .select("email")

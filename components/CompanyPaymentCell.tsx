@@ -1,4 +1,5 @@
 "use client";
+import { companyCanPayOnline } from "@/lib/companyPaymentMethod";
 import { customerFetch } from "@/lib/customerFetch";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
 import { companyText } from "@/lib/companyCopy";
@@ -19,7 +20,7 @@ export default function CompanyPaymentCell({ customerLocale, booking, canPay = t
   useEffect(() => {
     if (typeof window === "undefined") return;
     const result = new URLSearchParams(window.location.search).get("payment");
-    if (result !== "success" || booking.payment_method !== "employee_payment") return;
+    if (result !== "success" || !companyCanPayOnline(booking.payment_method)) return;
 
     let cancelled = false;
     (async () => {
@@ -39,7 +40,11 @@ export default function CompanyPaymentCell({ customerLocale, booking, canPay = t
     return () => { cancelled = true; };
   }, [booking.id, booking.payment_method]);
 
-  if (booking.payment_method !== "employee_payment") {
+  if (booking.payment_method === "client_online") {
+    return <span>{t("Płatność online klienta")} · {t(paymentStatusLabel(status))}</span>;
+  }
+
+  if (!companyCanPayOnline(booking.payment_method)) {
     return <span>{t("Przelew firmowy")}</span>;
   }
 

@@ -1,3 +1,4 @@
+import { companyPaymentMethodLabel, isCompanyOnlinePayment, permitsClientOnlinePayment } from "@/lib/companyPaymentMethod";
 import { bookingDateTime } from "@/lib/bookingDateTime";
 import { companyBookingUpdateEmail } from "@/lib/companyBookingUpdateEmail";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
@@ -98,7 +99,7 @@ export async function POST(
       update.payment_review_reason =
         "Firma anulowała rezerwację w portalu B2B. Sprawdź warunki anulacji i ewentualny zwrot.";
       update.payment_last_error = null;
-    } else if (current.payment_method === "employee_payment") {
+    } else if (isCompanyOnlinePayment(current.payment_method)) {
       update.payment_link = null;
       update.payment_checkout_session_id = null;
       update.payment_last_error = null;
@@ -300,10 +301,25 @@ export async function POST(
   }
 
   const paymentMethod = body.paymentMethod ?? current.payment_method;
-  if (body.paymentMethod !== undefined && !["company_transfer", "employee_payment"].includes(body.paymentMethod)) {
+  if (body.paymentMethod !== undefined && !["company_transfer", "employee_payment", "sl_company_online", "client_online"].includes(body.paymentMethod)) {
     return json({ error: "Nieprawidłowy sposób płatności." }, { status: 400 });
   }
+  if (["client_online", "sl_company_online"].includes(paymentMethod)) {
+    if (!await permitsClientOnlinePayment(admin, membership.company_id)) {
+      return json({ error: "Ta metoda płatności nie jest dostępna dla tej firmy." }, { status: 403 });
+    }
+    if (paymentMethod === "client_online" && !current.email?.trim()) {
+      return json({ error: "Podaj e-mail pasażera dla płatności online klienta." }, { status: 400 });
+    }
+  }
   const paymentMethodChanged = paymentMethod !== current.payment_method;
+  if (paymentMethodChanged && ([paymentMethod, current.payment_method].some((method) => method === "client_online" || method === "sl_company_online"))) {
+    const { data: held, error: holdError } = await admin.rpc("admin_b2b_has_financial_hold", { p_id: id });
+    if (holdError) return json({ error: "Nie udało się sprawdzić płatności i dokumentów." }, { status: 500 });
+    if (held || current.invoice_number || (current.invoice_status && current.invoice_status !== "not_invoiced") || (current.payment_link && !current.payment_checkout_session_id)) {
+      return json({ error: "Płatność wymaga weryfikacji przez MATT TRANSPORT." }, { status: 409 });
+    }
+  }
 
   const vehicle = body.vehicleType === "bus" ? "bus" : "car";
   const serviceType = body.serviceType || current.service_type;
@@ -354,7 +370,7 @@ export async function POST(
   };
 
   if (paymentMethodChanged) {
-    const label = (method: string) => method === "employee_payment" ? "Płatność online firmy" : "Przelew firmowy";
+    const label = companyPaymentMethodLabel;
     changes.push(`sposób płatności: ${label(current.payment_method)} → ${label(paymentMethod)}; wymaga ponownego potwierdzenia MATT TRANSPORT`);
   }
   compare("adres", current.pickup_address, address);
@@ -458,7 +474,7 @@ export async function POST(
 
   if (paymentMethodChanged) {
     try {
-      const label = (method: string) => method === "employee_payment" ? "Płatność online firmy" : "Przelew firmowy";
+      const label = companyPaymentMethodLabel;
       await sendMattEmail({
         to: "kontakt@matt-transport.pl",
         subject: `B2B · ZMIANA PŁATNOŚCI DO POTWIERDZENIA · ${data.booking_number}`,

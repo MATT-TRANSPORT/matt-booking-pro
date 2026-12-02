@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     .from("bookings")
     .select("total_price")
     .eq("company_id", companyId)
+    .or("payment_method.is.null,payment_method.not.in.(client_online,sl_company_online)")
     .gte("travel_date", start)
     .lt("travel_date", end)
     .eq("status", "completed");

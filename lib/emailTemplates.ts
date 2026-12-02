@@ -1,3 +1,5 @@
+import { companyCanPayOnline } from "@/lib/companyPaymentMethod";
+import { companyPaymentMethodLabel } from "@/lib/companyPaymentMethod";
 import { visiblePaymentUrl } from "@/lib/payment";
 import {bookingRouteText} from "@/lib/bookingRoute";
 import { driverWhatsAppButton } from "@/lib/driverWhatsAppEmail";
@@ -69,9 +71,7 @@ function adminUrl(b: BookingMail) {
 
 function paymentPreferenceText(b: BookingMail) {
   if (b.company_id) {
-    return b.payment_method === "employee_payment"
-      ? "Płatność online firmy"
-      : "Przelew firmowy";
+    return companyPaymentMethodLabel(b.payment_method);
   }
 
   if (b.payment_method === "online" || b.online_payment_requested) {
@@ -118,7 +118,7 @@ function mailRow(label: string, value: string, emphasize = false) {
 function paymentButton(b: BookingMail) {
   const eligible =
     b.company_id
-      ? b.payment_method === "employee_payment"
+      ? companyCanPayOnline(b.payment_method)
       : b.payment_method === "online" || Boolean(b.online_payment_requested);
 
   if (!eligible) return "";

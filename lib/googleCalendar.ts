@@ -1,3 +1,4 @@
+import { companyPaymentMethodLabel, isCompanyOnlinePayment } from "@/lib/companyPaymentMethod";
 import { isTestEnvironment } from "@/lib/testEnvironment";
 import { bookingLegOperationalWindow, isAirportPickupLeg } from "@/lib/bookingOperationalWindow";
 import { bookingRouteText } from "@/lib/bookingRoute";
@@ -22,9 +23,7 @@ const WARSAW_TIME_ZONE =
 
 function paymentMethodLabel(booking: any) {
   if (booking.company_id) {
-    return booking.payment_method === "employee_payment"
-      ? "Płatność online firmy"
-      : "Przelew firmowy";
+    return companyPaymentMethodLabel(booking.payment_method);
   }
 
   if (
@@ -50,8 +49,8 @@ function paymentStatusCalendarLabel(booking: any) {
   if (status === "failed") return "❌ PŁATNOŚĆ NIEUDANA";
 
   if (booking.company_id) {
-    return booking.payment_method === "employee_payment"
-      ? "⏳ OCZEKUJE NA PŁATNOŚĆ ONLINE"
+    return isCompanyOnlinePayment(booking.payment_method)
+      ? booking.payment_method === "client_online" ? "⏳ OCZEKUJE NA PŁATNOŚĆ KLIENTA" : "⏳ OCZEKUJE NA PŁATNOŚĆ ONLINE"
       : "🏢 ROZLICZENIE FIRMOWE";
   }
 

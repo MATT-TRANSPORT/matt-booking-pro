@@ -1,3 +1,4 @@
+import { permitsClientOnlinePayment } from "@/lib/companyPaymentMethod";
 import { bookingDateTime } from "@/lib/bookingDateTime";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { resolveCustomerLocale } from "@/lib/bookingLocale";
@@ -57,6 +58,10 @@ export async function POST(req: NextRequest) {
     return json({ error: "Nieprawidłowe dane formularza." }, { status: 400 });
   }
   const admin = createAdminClient();
+
+  if (["client_online", "sl_company_online"].includes(body.paymentMethod) && !await permitsClientOnlinePayment(admin, membership.company_id)) {
+    return json({ error: "Ta metoda płatności nie jest dostępna dla tej firmy." }, { status: 403 });
+  }
 
   let employee: any = null;
 
@@ -131,6 +136,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (body.paymentMethod === "client_online" && !employee.email?.trim()) {
+    return json({ error: "Podaj e-mail pasażera dla płatności online klienta." }, { status: 400 });
+  }
+
   const vehicle = body.vehicleType === "bus" ? "bus" : "car";
   const passengers = Math.max(1, Math.min(8, Number(body.passengers || 1)));
 
@@ -173,7 +182,7 @@ export async function POST(req: NextRequest) {
 
   if (body.expectedTotal != null && Math.round(Number(body.expectedTotal)*100)!==Math.round(quote.gross*100)) return json({error:"Cena trasy uległa zmianie. Odśwież wycenę."},{status:409});
 
-  const paymentMethod =
+  const paymentMethod = body.paymentMethod === "client_online" || body.paymentMethod === "sl_company_online" ? body.paymentMethod :
     body.paymentMethod === "employee_payment"
       ? "employee_payment"
       : body.paymentMethod === "company_transfer"

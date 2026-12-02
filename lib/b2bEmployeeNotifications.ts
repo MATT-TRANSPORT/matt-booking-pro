@@ -20,7 +20,7 @@ function renderEmployeeEmail(kind:"confirmed"|"assigned",b:any,locale:BookingLoc
   const details=row(label("Numer rezerwacji"),b.booking_number)+row(label("Pasażer"),b.customer_name||"—")+row(label("Trasa"),route)+row(label("Termin"),`${b.travel_date} · ${time(b.travel_time)}`)+(b.service_type==="roundtrip"&&b.return_date?row(label("Powrót"),`${b.return_date} · ${time(b.return_time)}`):"");
   const driverBox=(back:boolean)=>`<h3>${back?t.back:t.outbound}</h3>${row(t.driver,(back?b.return_driver_name:b.driver_name)||t.unassigned)}${row(t.phone,(back?b.return_driver_phone:b.driver_phone)||"—")}${row(t.vehicle,(back?b.return_vehicle_name:b.vehicle_name)||t.unassigned)}${row(t.registration,(back?b.return_vehicle_registration:b.vehicle_registration)||"—")}`;
   let payment="";
-  if(b.payment_method==="employee_payment") {
+  if(b.payment_method==="client_online" || b.payment_method==="employee_payment") {
     if(b.payment_status==="paid") payment=`<p>${esc(label("✓ Płatność została zaksięgowana."))}</p>`;
     else if(b.payment_status==="review") payment=`<p>${esc(label("⚠ Płatność wymaga weryfikacji przez MATT TRANSPORT."))}</p>`;
     else if(b.payment_status==="refunded") payment=`<p>${esc(label("↩ Zarejestrowano zwrot."))}</p>`;

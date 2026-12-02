@@ -1,5 +1,6 @@
 "use client";
 
+import { companyCanPayOnline } from "@/lib/companyPaymentMethod";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +17,7 @@ export default function PaymentLinkBox({
 }) {
   const router = useRouter();
   const isEmployeePayment =
-    booking.payment_method === "employee_payment";
+    companyCanPayOnline(booking.payment_method);
   const isCompanyOnline = Boolean(booking.company_id && isEmployeePayment);
 
   const [link, setLink] = useState(

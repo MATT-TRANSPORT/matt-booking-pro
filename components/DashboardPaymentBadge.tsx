@@ -1,4 +1,5 @@
 "use client";
+import { isCompanyOnlinePayment } from "@/lib/companyPaymentMethod";
 import { customerFetch } from "@/lib/customerFetch";
 import { companyText } from "@/lib/companyCopy";
 import { withCustomerLocale } from "@/lib/bookingLocale";
@@ -48,7 +49,7 @@ function paymentBadge(booking: any, paymentStatus?: string): PaymentBadge {
   }
 
   if (booking?.company_id) {
-    if (method === "employee_payment") {
+    if (isCompanyOnlinePayment(method)) {
       return {
         label: "💳 ONLINE",
         className: "online",
@@ -99,7 +100,7 @@ export default function DashboardPaymentBadge({customerLocale,  booking }: {cust
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (!booking?.company_id || booking?.payment_method !== "employee_payment") return;
+    if (!booking?.company_id || !isCompanyOnlinePayment(booking?.payment_method)) return;
 
     const result = new URLSearchParams(window.location.search).get("payment");
     if (result !== "success") return;
