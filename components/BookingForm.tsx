@@ -1,4 +1,5 @@
 "use client";
+import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingDateTime } from "@/lib/bookingDateTime";
 import { PUBLIC_BOOKING_FREE_PICKUP_KM } from "@/lib/bookingRouteBase";
 import RouteStopInput from "./RouteStopInput";
 import { customerFetch } from "@/lib/customerFetch";
@@ -269,24 +270,29 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   function roundtripScheduleReady(){
     if(serviceType!=="roundtrip") return true;
     if(!travelDate||!travelTime||!returnDate||!returnTime) return false;
-    const outbound = new Date(`${travelDate}T${travelTime}`).getTime();
-    const back = new Date(`${returnDate}T${returnTime}`).getTime();
-    return Number.isFinite(outbound) && Number.isFinite(back) && back > outbound;
+    const outbound = bookingDateTime(travelDate, travelTime);
+    const back = bookingDateTime(returnDate, returnTime);
+    return !!outbound && !!back && back > outbound;
   }
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   // Accept international phone formats without requiring a particular country prefix.
   const phoneDigits = phone.replace(/\D/g, "");
   const phoneValid = phoneDigits.length >= 7 && phoneDigits.length <= 15;
+  function pastSchedule() {
+    return isPastBookingDate(travelDate, travelTime) ||
+      (serviceType === "roundtrip" && isPastBookingDate(returnDate, returnTime));
+  }
   function valid(n:number){
     if(n===2) return routeReady && (airport!=="other" || otherAirport.trim().length>=3) && !additionalStopBusy && !!additionalStopQuote;
-    if(n===3) return !!travelDate && !!travelTime && roundtripScheduleReady();
+    if(n===3) return !!bookingDateTime(travelDate, travelTime) && !pastSchedule() && roundtripScheduleReady();
     if(n===5) return !!name.trim() && phoneValid && emailValid && (!invoice || nip10(nip).length===10);
     return true;
   }
 
   async function submit(){
     if(saving) return;
+    if(pastSchedule()){ setMessage(t(pastBookingDateMessage)); return; }
     if(airport==="other"){ setMessage(t("Dla tego lotniska wycena jest indywidualna telefonicznie.")); return; }
     const missing = [
       !address.trim() && t("adres"), !travelDate && t("data wyjazdu"), !travelTime && t("godzina przejazdu"),
@@ -433,16 +439,17 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         <h1>{t("Termin przejazdu")}</h1>
         <p className="muted flight-time-hint">{t("Dla wyjazdu na lotnisko podaj godzinę, o której chcesz wyjechać spod wskazanego adresu. Przy odbiorze z lotniska podaj godzinę przylotu z rozkładu lotu.")}</p>
         <div className="grid">
-          <label>{t("Data")}<input required type="date" value={travelDate} onChange={e=>setTravelDate(e.target.value)}/></label>
+          <label>{t("Data")}<input required type="date" min={bookingToday()} value={travelDate} onChange={e=>setTravelDate(e.target.value)}/></label>
           <label>{serviceType === "from_airport" ? t("Godzina przylotu") : t("Godzina wyjazdu na lotnisko")}<input required type="time" value={travelTime} onChange={e=>setTravelTime(e.target.value)}/></label>
           <label>{serviceType==="roundtrip"?t("Lot wylotowy"):t("Numer lotu")}<input value={flight} onChange={e=>setFlight(e.target.value)} placeholder={t("np. FR8214")}/></label>
           <label>{t("Pasażerowie")}<select value={passengers} onChange={e=>setPassengers(Number(e.target.value))}>{[1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}</select></label>
           {serviceType==="roundtrip"&&<>
-            <label>{t("Data powrotu")}<input required min={travelDate||undefined} type="date" value={returnDate} onChange={e=>setReturnDate(e.target.value)}/></label>
+            <label>{t("Data powrotu")}<input required type="date" min={travelDate > bookingToday() ? travelDate : bookingToday()} value={returnDate} onChange={e=>setReturnDate(e.target.value)}/></label>
             <label>{t("Godzina przylotu powrotnego")}<input required type="time" value={returnTime} onChange={e=>setReturnTime(e.target.value)}/></label>
             <label>{t("Lot powrotny")}<input value={returnFlight} onChange={e=>setReturnFlight(e.target.value)}/></label>
           </>}
         </div>
+        {pastSchedule() && <p role="status">{t(pastBookingDateMessage)}</p>}
         <div className="wizard-nav"><button className="btn secondary" onClick={()=>go(2)}>{t("WSTECZ")}</button><button className="btn" disabled={!valid(3)} onClick={()=>go(4)}>{t("DALEJ")}</button></div>
       </section>}
 
@@ -521,16 +528,17 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       <h3>{t("Termin")}</h3>
       <p className="muted flight-time-hint">{t("Dla wyjazdu na lotnisko podaj godzinę wyjazdu spod wskazanego adresu. Przy odbiorze z lotniska podaj godzinę przylotu z rozkładu lotu.")}</p>
       <div className="grid">
-        <label>{t("Data")}<input required type="date" value={travelDate} onChange={e=>setTravelDate(e.target.value)}/></label>
+        <label>{t("Data")}<input required type="date" min={bookingToday()} value={travelDate} onChange={e=>setTravelDate(e.target.value)}/></label>
         <label>{serviceType === "from_airport" ? t("Godzina przylotu") : t("Godzina wyjazdu na lotnisko")}<input required type="time" value={travelTime} onChange={e=>setTravelTime(e.target.value)}/></label>
         <label>{serviceType==="roundtrip"?t("Lot wylotowy"):t("Numer lotu")}<input value={flight} onChange={e=>setFlight(e.target.value)}/></label>
         <label>{t("Pasażerowie")}<select value={passengers} onChange={e=>setPassengers(Number(e.target.value))}>{[1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}</select></label>
         {serviceType==="roundtrip"&&<>
-          <label>{t("Data powrotu")}<input required min={travelDate||undefined} type="date" value={returnDate} onChange={e=>setReturnDate(e.target.value)}/></label>
+          <label>{t("Data powrotu")}<input required type="date" min={travelDate > bookingToday() ? travelDate : bookingToday()} value={returnDate} onChange={e=>setReturnDate(e.target.value)}/></label>
           <label>{t("Godzina przylotu powrotnego")}<input required type="time" value={returnTime} onChange={e=>setReturnTime(e.target.value)}/></label>
           <label>{t("Lot powrotny")}<input value={returnFlight} onChange={e=>setReturnFlight(e.target.value)}/></label>
         </>}
       </div>
+      {pastSchedule() && <p role="status">{t(pastBookingDateMessage)}</p>}
       <h3>{t("Pojazd")}</h3>
       <div className="choice-grid vehicle-grid">
         <button className={`choice ${vehicle==="car"?"active":""}`} disabled={passengers>3} onClick={()=>setVehicle("car")}><strong>{t("Samochód osobowy")}</strong></button>

@@ -1,3 +1,5 @@
+import { bookingDateTime, bookingScheduleChanged, pastBookingDateMessage } from "@/lib/bookingDateTime";
+import { bookingHasReturnLeg } from "@/lib/bookingOps";
 import { quotePublicMultiStopRoute } from "@/lib/publicRouteQuote";
 import {publicRouteSnapshot} from "@/lib/multiStopRoutes";
 import {PUBLIC_BOOKING_BASE_ADDRESS} from "@/lib/bookingRouteBase";
@@ -103,6 +105,27 @@ export async function PATCH(
 
   const body = await req.json();
  responseLocale=requestCustomerLocale(req,body?.locale);
+  const travelDate = body.travelDate ?? booking.travel_date;
+  const travelTime = body.travelTime ?? booking.travel_time;
+  const roundtrip = bookingHasReturnLeg(booking);
+  const returnDate = roundtrip ? body.returnDate ?? booking.return_date : null;
+  const returnTime = roundtrip ? body.returnTime ?? booking.return_time : null;
+  const departureChanged = bookingScheduleChanged(travelDate, travelTime, booking.travel_date, booking.travel_time);
+  const returnChanged = bookingScheduleChanged(returnDate, returnTime, booking.return_date, booking.return_time);
+  if (departureChanged || returnChanged) {
+    const departure = bookingDateTime(travelDate, travelTime);
+    if (!departure) return json({ error: "Podaj prawidłowy termin wyjazdu." }, { status: 400 });
+    const now = Date.now();
+    if (departureChanged && departure.getTime() <= now) return json({ error: pastBookingDateMessage }, { status: 400 });
+    if (roundtrip) {
+      const back = bookingDateTime(returnDate, returnTime);
+      if (!back || back.getTime() <= departure.getTime()) {
+        return json({ error: "Termin powrotu musi być późniejszy niż wyjazd." }, { status: 400 });
+      }
+      if (returnChanged && back.getTime() <= now) return json({ error: pastBookingDateMessage }, { status: 400 });
+    }
+  }
+
   const wasPaid = booking.payment_status === "paid";
   const isB2B = Boolean(booking.company_id);
   if (isB2B && (wasPaid || ["review", "refunded"].includes(booking.payment_status) || booking.payment_paid_at || booking.payment_intent_id)) {
@@ -126,9 +149,7 @@ export async function PATCH(
   }
 
   const routeChanged = pickupAddress !== String(booking.pickup_address ?? "").trim();
-  const dateChanged =
-    String(body.travelDate ?? booking.travel_date) !== String(booking.travel_date) ||
-    String(body.travelTime ?? booking.travel_time) !== String(booking.travel_time);
+  const dateChanged = departureChanged || returnChanged;
 
   let total = Number(booking.total_price || 0);
   let priceChanged = false;
@@ -225,7 +246,7 @@ export async function PATCH(
   addChange(
     "Termin powrotu",
     `${displayDate(booking.return_date)} ${displayTime(booking.return_time)}`,
-    `${displayDate(body.returnDate || "")} ${displayTime(body.returnTime || "")}`
+    `${displayDate(returnDate)} ${displayTime(returnTime)}`
   );
   addChange("Numer lotu", booking.flight_number, String(body.flightNumber ?? "").trim());
   addChange("Numer lotu powrotnego", booking.return_flight_number, String(body.returnFlightNumber ?? "").trim());
@@ -237,10 +258,10 @@ export async function PATCH(
 
   const update = {
     pickup_address: pickupAddress,
-    travel_date: body.travelDate ?? booking.travel_date,
-    travel_time: body.travelTime ?? booking.travel_time,
-    return_date: body.returnDate || null,
-    return_time: body.returnTime || null,
+    travel_date: travelDate,
+    travel_time: travelTime,
+    return_date: returnDate,
+    return_time: returnTime,
     flight_number: String(body.flightNumber ?? "").trim() || null,
     return_flight_number: String(body.returnFlightNumber ?? "").trim() || null,
     passengers,

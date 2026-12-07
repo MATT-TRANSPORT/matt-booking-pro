@@ -7,7 +7,7 @@ const copy = {
   cs: { next:'DALŠÍ', summary:'SHRNUTÍ', book:'REZERVOVAT', mail:'Zadejte platnou e-mailovou adresu.' }
 };
 
-test('airport email validation prevents invalid contact details in the mobile wizard and desktop form', async ({page, context}, info) => {
+test('airport date and email validation prevent invalid submissions on mobile and desktop', async ({page, context}, info) => {
   const locale = info.project.metadata.bookingLocale;
   const mobile = info.project.metadata.mobile;
   const t = copy[locale];
@@ -37,6 +37,19 @@ test('airport email validation prevents invalid contact details in the mobile wi
     return route.fulfill({status:200,json:data});
   });
 
+  await page.clock.setFixedTime(new Date("2026-12-10T23:15:00Z"));
+  const pastMessage = {
+    pl: "Wybrany termin już minął. Wybierz przyszłą datę i godzinę.",
+    en: "The selected time has already passed. Choose a future date and time.",
+    de: "Der gewählte Termin liegt in der Vergangenheit. Wählen Sie ein zukünftiges Datum und eine Uhrzeit.",
+    cs: "Zvolený termín již uplynul. Vyberte budoucí datum a čas."
+  }[locale];
+  async function checkPastTime() {
+    await page.locator('input[type="date"]').first().fill("2026-12-11");
+    await page.locator('input[type="time"]').first().fill("00:14");
+    await expect(page.getByText(pastMessage, { exact: true })).toBeVisible();
+    if (mobile) await expect(page.getByRole("button", { name: t.next, exact: true })).toBeDisabled();
+  }
   await page.goto('/booking?service=airport&lang='+locale);
   await expect(page.locator('html')).toHaveAttribute('lang',locale);
   if(mobile){
@@ -47,6 +60,7 @@ test('airport email validation prevents invalid contact details in the mobile wi
     await page.getByRole('button',{name:t.next,exact:true}).click();
 
     // Step 3: departure time and passenger count; step 4: vehicle.
+    await checkPastTime();
     await page.locator('input[type="date"]').first().fill('2027-01-20');
     await page.locator('input[type="time"]').first().fill('08:30');
     await page.getByRole('button',{name:t.next,exact:true}).click();
@@ -55,6 +69,7 @@ test('airport email validation prevents invalid contact details in the mobile wi
   } else {
     // Desktop: all fields are on one screen.
     await page.locator('input[placeholder]').filter({visible:true}).first().fill('Radlin, Mariacka 9');
+    await checkPastTime();
     await page.locator('input[type="date"]').first().fill('2027-01-20');
     await page.locator('input[type="time"]').first().fill('08:30');
   }

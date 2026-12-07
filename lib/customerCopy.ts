@@ -1,6 +1,7 @@
 import { resolveCustomerLocale } from "@/lib/bookingLocale";
 
 export const customerCopy: Record<string, [string, string, string]> = {
+  "Wybrany termin już minął. Wybierz przyszłą datę i godzinę.": ["The selected time has already passed. Choose a future date and time.", "Der gewählte Termin liegt in der Vergangenheit. Wählen Sie ein zukünftiges Datum und eine Uhrzeit.", "Zvolený termín již uplynul. Vyberte budoucí datum a čas."],
   "Dodatkowe adresy / przystanki": ["Additional stops", "Zusätzliche Haltestellen", "Další zastávky"],
   "Wiele adresów / przystanków": ["Additional stops", "Zusätzliche Haltestellen", "Další zastávky"],
   "Dodaj adresy w kolejności przejazdu. Maksymalnie 10 dodatkowych przystanków łącznie.": ["Add addresses in travel order. Up to 10 additional stops in total.", "Adressen in Fahrtreihenfolge hinzufügen. Insgesamt maximal 10 zusätzliche Haltestellen.", "Přidejte adresy v pořadí jízdy. Celkem nejvýše 10 dalších zastávek."],

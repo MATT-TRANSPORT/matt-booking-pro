@@ -1,5 +1,5 @@
 import { permitsClientOnlinePayment } from "@/lib/companyPaymentMethod";
-import { bookingDateTime } from "@/lib/bookingDateTime";
+import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { resolveCustomerLocale } from "@/lib/bookingLocale";
 import { localizedReceivedEmail } from "@/lib/localizedBookingEmails";
@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
   if (!departure) {
     return json({ error: "Podaj prawidłowy termin wyjazdu." }, { status: 400 });
   }
+  if (departure.getTime() <= Date.now()) return json({ error: pastBookingDateMessage }, { status: 400 });
   if (body.serviceType === "roundtrip") {
     if (!body.returnDate || !body.returnTime) {
       return json({ error: "Dla przejazdu w obie strony podaj datę i godzinę powrotu." }, { status: 400 });
@@ -208,8 +209,8 @@ export async function POST(req: NextRequest) {
       airport_label: quote.airportLabel,
       travel_date: body.travelDate,
       travel_time: body.travelTime,
-      return_date: body.returnDate || null,
-      return_time: body.returnTime || null,
+      return_date: quote.serviceType === "roundtrip" ? body.returnDate : null,
+      return_time: quote.serviceType === "roundtrip" ? body.returnTime : null,
       passengers,
       vehicle_type: quote.vehicleType,
       customer_name: `${employee.first_name} ${employee.last_name}`,

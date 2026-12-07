@@ -1,4 +1,5 @@
 "use client";
+import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingScheduleChanged } from "@/lib/bookingDateTime";
 import { isSlPoland } from "@/lib/companyPaymentMethod";
 import { customerFetch } from "@/lib/customerFetch";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -94,6 +95,14 @@ export default function CompanyBookingActions({ customerLocale, booking, company
   }
 
   async function save() {
+    const current = booking;
+    if ((bookingScheduleChanged(form.travelDate, form.travelTime, current?.travel_date, current?.travel_time) &&
+        isPastBookingDate(form.travelDate, form.travelTime)) ||
+        (bookingScheduleChanged(form.returnDate, form.returnTime, current?.return_date, current?.return_time) &&
+        isPastBookingDate(form.returnDate, form.returnTime))) {
+      setMessage(t(pastBookingDateMessage));
+      return;
+    }
     setSaving(true);
     setMessage(t("Zapisywanie zmian..."));
 
@@ -145,6 +154,11 @@ export default function CompanyBookingActions({ customerLocale, booking, company
   }
 
   async function repeat() {
+    if (isPastBookingDate(repeatDate, repeatTime) ||
+        (booking.service_type === "roundtrip" && isPastBookingDate(repeatReturnDate, repeatReturnTime))) {
+      setMessage(t(pastBookingDateMessage));
+      return;
+    }
     if (!repeatDate || !repeatTime) {
       setMessage(t("Podaj datę i godzinę nowego przejazdu."));
       return;
@@ -205,10 +219,10 @@ export default function CompanyBookingActions({ customerLocale, booking, company
       {repeatOpen && (
         <div className="repeat-box">
           <p className="muted">{t("Nowy kurs zostanie wyceniony według warunków handlowych obowiązujących w dniu utworzenia.")}</p>
-          <label>{t("Nowa data")}<input type="date" value={repeatDate} onChange={(e) => setRepeatDate(e.target.value)} /></label>
+          <label>{t("Nowa data")}<input type="date" min={bookingToday()} value={repeatDate} onChange={(e) => setRepeatDate(e.target.value)} /></label>
           <label>{booking.service_type === "from_airport" ? t("Nowa godzina przylotu") : t("Nowa godzina wyjazdu na lotnisko")}<input type="time" value={repeatTime} onChange={(e) => setRepeatTime(e.target.value)} /></label>
           {booking.service_type === "roundtrip" && <>
-            <label>{t("Data powrotu")}<input type="date" value={repeatReturnDate} onChange={e=>setRepeatReturnDate(e.target.value)} /></label>
+            <label>{t("Data powrotu")}<input type="date" min={repeatDate > bookingToday() ? repeatDate : bookingToday()} value={repeatReturnDate} onChange={e=>setRepeatReturnDate(e.target.value)} /></label>
             <label>{t("Godzina powrotu")}<input type="time" value={repeatReturnTime} onChange={e=>setRepeatReturnTime(e.target.value)} /></label>
           </>}
           <button className="btn" onClick={repeat} disabled={saving}>{t("UTWÓRZ NOWY KURS")}</button>

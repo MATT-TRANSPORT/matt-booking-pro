@@ -1,4 +1,5 @@
 "use client";
+import { bookingToday, isPastBookingDate, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { isSlPoland, type CompanyPaymentMethod } from "@/lib/companyPaymentMethod";
 import RouteStopInput from "./RouteStopInput";
 import { customerFetch } from "@/lib/customerFetch";
@@ -223,6 +224,10 @@ export default function CompanyBookingForm({
   }
 
   async function submit() {
+    if (isPastBookingDate(travelDate, travelTime) || (serviceType === "roundtrip" && isPastBookingDate(returnDate, returnTime))) {
+      setMessage(t(pastBookingDateMessage));
+      return;
+    }
     if (saving || submissionUncertain) return;
 
     if (passengerMode === "existing" && !employeeId) {
@@ -509,13 +514,13 @@ export default function CompanyBookingForm({
         <h3>{t("Termin")}</h3>
         <p className="muted flight-time-hint">{t("Dla wyjazdu na lotnisko podaj godzinę wyjazdu spod wskazanego adresu. Przy odbiorze z lotniska podaj godzinę przylotu z rozkładu lotu.")}</p>
         <div className="grid">
-          <label>{t("Data")}<input type="date" value={travelDate} onChange={(e) => setTravelDate(e.target.value)} /></label>
+          <label>{t("Data")}<input type="date" min={bookingToday()} value={travelDate} onChange={(e) => setTravelDate(e.target.value)} /></label>
           <label>{serviceType === "from_airport" ? t("Godzina przylotu") : t("Godzina wyjazdu na lotnisko")}<input type="time" value={travelTime} onChange={(e) => setTravelTime(e.target.value)} /></label>
           <label>{t("Numer lotu")}<input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} /></label>
           <label>{t("Pasażerowie")}<select value={passengers} onChange={(e) => setPassengers(Number(e.target.value))}>{[1,2,3,4,5,6,7,8].map((x) => <option key={x}>{x}</option>)}</select></label>
           {serviceType === "roundtrip" && (
             <>
-              <label>{t("Data powrotu")}<input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} /></label>
+              <label>{t("Data powrotu")}<input type="date" min={travelDate > bookingToday() ? travelDate : bookingToday()} value={returnDate} onChange={(e) => setReturnDate(e.target.value)} /></label>
               <label>{t("Godzina przylotu powrotnego")}<input type="time" value={returnTime} onChange={(e) => setReturnTime(e.target.value)} /></label>
               <label>{t("Lot powrotny")}<input value={returnFlightNumber} onChange={(e) => setReturnFlightNumber(e.target.value)} /></label>
             </>

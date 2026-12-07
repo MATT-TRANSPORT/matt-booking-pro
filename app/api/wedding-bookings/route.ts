@@ -1,4 +1,4 @@
-import { bookingDateTime } from "@/lib/bookingDateTime";
+import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { resolveCustomerLocale } from "@/lib/localizedBookingEmails";
 import { NextRequest,NextResponse } from "next/server";
@@ -25,10 +25,12 @@ export async function POST(req:NextRequest){
     return json({error:{pl:"Uzupełnij wymagane pola.",en:"Please complete the required fields.",de:"Bitte füllen Sie alle Pflichtfelder aus.",cs:"Vyplňte povinná pole."}[locale]},{status:400});
 
   const vehiclesCount = Number(b.vehiclesCount ?? 1);
+  const start = bookingDateTime(b.startDate, b.startTime);
   if (!Number.isInteger(vehiclesCount) || vehiclesCount < 1 || vehiclesCount > 20 ||
-      !bookingDateTime(b.startDate, b.startTime)) {
+      !start) {
     return json({ error: "Nieprawidłowe dane formularza." }, { status: 400 });
   }
+  if (start.getTime() <= Date.now()) return json({ error: pastBookingDateMessage }, { status: 400 });
   const s=createAdminClient();
   const {data,error}=await s.from("wedding_bookings").insert({
     customer_name:b.customerName,customer_locale:locale,start_date:b.startDate,start_time:b.startTime,

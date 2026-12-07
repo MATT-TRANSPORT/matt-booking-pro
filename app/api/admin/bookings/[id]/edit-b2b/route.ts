@@ -9,7 +9,8 @@ import {
 import { billWithLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { readBookingReview, signBookingReview } from "@/lib/adminCompanyBookingReview";
-import { bookingLegs, findResourceConflicts, warsawNowKey } from "@/lib/dispatcherOps";
+import { isPastBookingDate, pastBookingDateMessage } from "@/lib/bookingDateTime";
+import { bookingLegs, findResourceConflicts } from "@/lib/dispatcherOps";
 import { expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncEditedCompanyBooking } from "@/lib/adminCompanyBookingCalendar";
 import { sendDriverPush } from "@/lib/pushServer";
@@ -97,9 +98,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const changedDeparture = changed.includes("travel_date") || changed.includes("travel_time");
     const changedReturn = changed.includes("return_date") || changed.includes("return_time");
-    if ((changedDeparture && `${next.travel_date}T${next.travel_time}` <= warsawNowKey()) ||
-        (changedReturn && next.return_date && `${next.return_date}T${next.return_time}` <= warsawNowKey())) {
-      return fail("Wybierz przyszły termin przejazdu.");
+    if ((changedDeparture && isPastBookingDate(next.travel_date, next.travel_time)) ||
+        (changedReturn && next.return_date && isPastBookingDate(next.return_date, next.return_time))) {
+      return fail(pastBookingDateMessage);
     }
 
     const patch: Record<string, unknown> = {};

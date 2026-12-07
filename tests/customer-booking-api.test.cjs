@@ -200,3 +200,82 @@ test("changing SL Poland to passenger checkout expires the old session and requi
   assert.equal(updated.payment_checkout_session_id, null);
   assert.deepEqual(expiredSessions, ["cs_test_company"]);
 });
+
+test("booking times use Warsaw time across midnight and both daylight-saving transitions", () => {
+  const { bookingDateTime, bookingToday, isPastBookingDate } = require("../lib/bookingDateTime.ts");
+  const now = new Date("2026-12-06T23:15:00Z");
+  assert.equal(bookingToday(now), "2026-12-07");
+  assert.equal(isPastBookingDate("2026-12-07", "00:14", now.getTime()), true);
+  assert.equal(isPastBookingDate("2026-12-07", "00:15", now.getTime()), true);
+  assert.equal(isPastBookingDate("2026-12-07", "00:16", now.getTime()), false);
+  assert.equal(bookingDateTime("2027-03-28", "02:30"), null);
+  assert.equal(bookingDateTime("2027-03-28", "03:30")?.toISOString(), "2027-03-28T01:30:00.000Z");
+  assert.equal(bookingDateTime("2027-10-31", "02:30")?.toISOString(), "2027-10-31T00:30:00.000Z");
+  assert.equal(bookingDateTime("2027-02-29", "10:00"), null);
+});
+
+test("past dates and earlier times today are rejected by every creation API before writes", async () => {
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-12-06T23:15:00Z");
+  try {
+    for (const [kind, post] of Object.entries(routes)) {
+      for (const date of ["2026-12-06", "2026-12-07"]) {
+        reset();
+        const response = await post(request({
+          ...base, travelDate: date, travelTime: "00:14", startDate: date, startTime: "00:14"
+        }, "pl"));
+        assert.equal(response.status, 400, kind);
+        assert.match((await response.json()).error, /termin już minął/, kind);
+        assert.deepEqual(writes, [], kind);
+        assert.deepEqual(emails, [], kind);
+      }
+    }
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("company and passenger cannot reschedule into the past or expire payment for a rejected date", async () => {
+  const clientPatch = require("../app/api/client-booking/[token]/route.ts").PATCH;
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-12-06T23:15:00Z");
+  try {
+    for (const action of ["repeat", "update", "client"]) {
+      reset();
+      repeatSource = {
+        id: "future-booking", service_type: "roundtrip", status: "confirmed",
+        payment_status: "pending", payment_checkout_session_id: "cs_test_checkout",
+        travel_date: base.travelDate, travel_time: "08:30:00", return_date: base.returnDate, return_time: "14:55:00"
+      };
+      const body = { ...base, action, paymentMethod: "company_transfer", travelDate: "2026-12-07", travelTime: "00:14" };
+      const params = Promise.resolve({ id: repeatSource.id, token: "fixture-token" });
+      const response = await (action === "client" ? clientPatch : repeatBooking)(request(body, "pl"), { params });
+      assert.equal(response.status, 400, action);
+      assert.match((await response.json()).error, /termin już minął/);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(expiredSessions, []);
+    }
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("a future return can still be changed after the already scheduled departure", async () => {
+  reset();
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-12-07T08:00:00Z");
+  try {
+    repeatSource = {
+      id: "return-edit", status: "confirmed", payment_status: "pending", payment_method: "company_transfer",
+      travel_date: "2026-12-06", travel_time: "08:30:00", return_date: base.returnDate, return_time: "14:55:00",
+      service_type: "roundtrip", pickup_address: base.address, airport_key: base.airport,
+      vehicle_type: base.vehicleType, passengers: base.passengers, price_gross: 864
+    };
+    const body = { ...base, action: "update", paymentMethod: "company_transfer", travelDate: "2026-12-06", returnDate: "2027-01-28" };
+    const response = await repeatBooking(request(body, "pl"), { params: Promise.resolve({ id: repeatSource.id }) });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).return_date, "2027-01-28");
+  } finally {
+    Date.now = realNow;
+  }
+});
