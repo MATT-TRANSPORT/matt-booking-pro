@@ -1,5 +1,5 @@
 import { companyPaymentMethodLabel, isCompanyOnlinePayment, permitsClientOnlinePayment } from "@/lib/companyPaymentMethod";
-import { bookingDateTime } from "@/lib/bookingDateTime";
+import { bookingDateTime, bookingScheduleChanged, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { companyBookingUpdateEmail } from "@/lib/companyBookingUpdateEmail";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { NextRequest, NextResponse } from "next/server";
@@ -191,6 +191,7 @@ export async function POST(
   if (body.action === "repeat") {
     const departure = bookingDateTime(body.travelDate, body.travelTime);
     if (!departure) return json({ error: "Podaj prawidłowy termin wyjazdu." }, { status: 400 });
+    if (departure.getTime() <= Date.now()) return json({ error: pastBookingDateMessage }, { status: 400 });
     if (current.service_type === "roundtrip") {
       const back = bookingDateTime(body.returnDate, body.returnTime);
       if (!back || back.getTime() <= departure.getTime()) {
@@ -328,11 +329,17 @@ export async function POST(
 
   const departure = bookingDateTime(body.travelDate, body.travelTime);
   if (!departure) return json({ error: "Podaj prawidłowy termin wyjazdu." }, { status: 400 });
+  if (bookingScheduleChanged(body.travelDate, body.travelTime, current.travel_date, current.travel_time) && departure.getTime() <= Date.now()) {
+    return json({ error: pastBookingDateMessage }, { status: 400 });
+  }
   const returnDate = serviceType === "roundtrip" ? (body.returnDate ?? current.return_date) : null;
   const returnTime = serviceType === "roundtrip" ? String(body.returnTime ?? current.return_time ?? "").slice(0, 5) : null;
   if (serviceType === "roundtrip") {
     const back = bookingDateTime(returnDate, returnTime);
     if (!back || back.getTime() <= departure.getTime()) return json({ error: "Termin powrotu musi być późniejszy niż wyjazd." }, { status: 400 });
+    if (bookingScheduleChanged(returnDate, returnTime, current.return_date, current.return_time) && back.getTime() <= Date.now()) {
+      return json({ error: pastBookingDateMessage }, { status: 400 });
+    }
   }
 
   let quote;

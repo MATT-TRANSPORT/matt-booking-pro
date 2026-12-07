@@ -1,4 +1,5 @@
 "use client";
+import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingScheduleChanged } from "@/lib/bookingDateTime";
 import { companyPaymentMethodLabel } from "@/lib/companyPaymentMethod";
 import {bookingRouteText} from "@/lib/bookingRoute";
 import { customerFetch } from "@/lib/customerFetch";
@@ -130,6 +131,14 @@ export default function ClientBookingPortal({
   }, [token]);
 
   async function save() {
+    const current = data?.booking;
+    if ((bookingScheduleChanged(form.travelDate, form.travelTime, current?.travel_date, current?.travel_time) &&
+        isPastBookingDate(form.travelDate, form.travelTime)) ||
+        (bookingScheduleChanged(form.returnDate, form.returnTime, current?.return_date, current?.return_time) &&
+        isPastBookingDate(form.returnDate, form.returnTime))) {
+      setMessage(t(pastBookingDateMessage));
+      return;
+    }
     setSaving(true);
     setMessage("");
 

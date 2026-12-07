@@ -1,4 +1,4 @@
-import { bookingDateTime } from "@/lib/bookingDateTime";
+import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { customerText } from "@/lib/customerCopy";
 import { NextRequest, NextResponse } from "next/server";
@@ -115,6 +115,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (when.getTime() <= Date.now()) return json({ error: pastBookingDateMessage }, { status: 400 });
+
   if (body.serviceType === "roundtrip") {
     if (!body.returnDate || !body.returnTime) {
       return json(
@@ -226,8 +228,8 @@ export async function POST(req: NextRequest) {
       airport_label: airport.label,
       travel_date: body.travelDate,
       travel_time: body.travelTime,
-      return_date: body.returnDate || null,
-      return_time: body.returnTime || null,
+      return_date: body.serviceType === "roundtrip" ? body.returnDate : null,
+      return_time: body.serviceType === "roundtrip" ? body.returnTime : null,
       passengers: Number(body.passengers),
       vehicle_type: vehicleType,
       distance_km: multiStopRoute.distanceKm,

@@ -1,3 +1,4 @@
+import { isPastBookingDate, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -204,6 +205,9 @@ export async function POST(req: NextRequest) {
 
 
   if (action === "duplicate") {
+    if (isPastBookingDate(current.travel_date, current.travel_time) || isPastBookingDate(current.return_date, current.return_time)) {
+      return NextResponse.json({ error: pastBookingDateMessage }, { status: 400 });
+    }
     const copy: any = { ...current };
 
     delete copy.id;
