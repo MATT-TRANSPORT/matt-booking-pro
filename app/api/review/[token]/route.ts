@@ -43,7 +43,6 @@ async function sendReviewAdminEmail(booking: any, rating: number, feedback: stri
             <div style="font-size:12px;color:#9ca3af;margin-bottom:7px">KOMENTARZ KLIENTA</div>
             <div style="line-height:1.55">${safeFeedback}</div>
           </div>
-          ${rating === 5 ? `<p style="color:#8ee0a2">Ocena 5/5 — klient otrzymał możliwość przejścia do wystawienia opinii Google.</p>` : ""}
           <p style="margin:26px 0 0"><a href="${panelUrl}" style="display:inline-block;background:#d4af37;color:#090b10;padding:13px 18px;border-radius:10px;text-decoration:none;font-weight:800">OTWÓRZ REZERWACJĘ</a></p>
         </div>
       </div>`
@@ -68,7 +67,7 @@ async function sendGoogleClickAdminEmail(booking: any) {
         <div style="max-width:640px;margin:auto;background:#151923;border:1px solid #343b49;border-radius:18px;padding:28px">
           <div style="font-size:13px;letter-spacing:.14em;color:#d4af37;font-weight:700">MATT TRANSPORT</div>
           <h1 style="margin:12px 0 8px">⭐ Klient przeszedł do opinii Google</h1>
-          <p>Klient po ocenie <strong>5/5</strong> kliknął przycisk prowadzący do Google.</p>
+          <p>Klient kliknął przycisk prowadzący do Google.</p>
           <p>Rezerwacja: <strong>${safeNumber}</strong></p>
           <p>Klient: <strong>${safeCustomer}</strong></p>
           <p style="color:#9ca3af;line-height:1.5">Kliknięcie nie oznacza jeszcze, że opinia została opublikowana w Google — potwierdza jedynie przejście klienta do formularza opinii.</p>
@@ -107,7 +106,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     .select("rating,feedback,google_clicked_at,created_at")
     .eq("booking_id", booking.id)
     .maybeSingle();
-  return json({ booking, review, google_url: review?.rating === 5 ? googleReviewUrl() : null });
+  return json({ booking, review, google_url: googleReviewUrl() });
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
@@ -130,8 +129,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       .eq("booking_id", booking.id)
       .maybeSingle();
 
-    if (!review || Number(review.rating) !== 5) {
-      return json({ error: "Brak oceny 5/5." }, { status: 409 });
+    // Przejście do Google jest opcjonalne także przed oceną prywatną.
+    // Nie tworzymy sztucznego rekordu oceny do celów telemetrii.
+    if (!review) {
+      return json({ ok: true, google_url: googleReviewUrl() });
     }
 
     const clickedAt = new Date().toISOString();
@@ -153,7 +154,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
         sendGoogleClickAdminEmail(booking),
         admin.from("booking_history").insert({
           booking_id: booking.id,
-          event: "Klient po ocenie 5/5 kliknął przejście do opinii Google.",
+          event: "Klient kliknął przejście do opinii Google.",
           created_by: null
         })
       ]).catch((err) => console.error("Google review click notification:", err));
@@ -200,6 +201,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   return json({
     review: data,
-    google_url: rating === 5 ? googleReviewUrl() : null
+    google_url: googleReviewUrl()
   });
 }
