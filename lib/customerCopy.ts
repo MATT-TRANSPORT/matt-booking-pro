@@ -2602,11 +2602,6 @@ export const customerCopy: Record<string, [string, string, string]> = {
     "Bewertung konnte nicht gespeichert werden.",
     "Hodnocení se nepodařilo uložit."
   ],
-  "Dziękujemy za 5/5! Jeśli chcesz, możesz teraz dodać opinię również w Google.": [
-    "Thank you for 5/5! You can now also leave a Google review if you wish.",
-    "Vielen Dank für 5/5! Wenn Sie möchten, können Sie jetzt auch eine Google-Bewertung abgeben.",
-    "Děkujeme za 5/5! Pokud chcete, můžete nyní přidat recenzi také na Google."
-  ],
   "Dziękujemy za opinię. Twoje uwagi trafiły bezpośrednio do MATT TRANSPORT.": [
     "Thank you for your feedback. Your comments have been sent directly to MATT TRANSPORT.",
     "Vielen Dank für Ihr Feedback. Ihre Hinweise wurden direkt an MATT TRANSPORT übermittelt.",
@@ -2636,6 +2631,16 @@ export const customerCopy: Record<string, [string, string, string]> = {
     "SAVE RATING",
     "BEWERTUNG SPEICHERN",
     "ULOŽIT HODNOCENÍ"
+  ],
+  "Ocena {n} na 5": [
+    "Rating {n} out of 5",
+    "Bewertung {n} von 5",
+    "Hodnocení {n} z 5"
+  ],
+  "Opcjonalnie możesz wystawić publiczną opinię w Google, niezależnie od oceny w tym formularzu.": [
+    "You may also leave a public Google review, regardless of your rating in this form.",
+    "Sie können unabhängig von Ihrer Bewertung in diesem Formular auch eine öffentliche Google-Rezension abgeben.",
+    "Bez ohledu na hodnocení v tomto formuláři můžete také dobrovolně zveřejnit recenzi na Google."
   ],
   "⭐ DODAJ OPINIĘ W GOOGLE": [
     "⭐ LEAVE A GOOGLE REVIEW",

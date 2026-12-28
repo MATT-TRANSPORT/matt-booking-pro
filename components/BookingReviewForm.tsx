@@ -17,19 +17,20 @@ export default function BookingReviewForm({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    setGoogleUrl("");
     fetchCustomer(`/api/review/${token}`)
       .then(async (r) => ({ ok: r.ok, data: await r.json() }))
       .then(({ ok, data }) => {
         if (!ok) {
-          setMessage(data.error || t("Nie udało się otworzyć formularza oceny."));
+          setMessage(data.error || "Nie udało się otworzyć formularza oceny.");
           return;
         }
         setBooking(data.booking);
+        setGoogleUrl(data.google_url || "");
         if (data.review) {
           setRating(Number(data.review.rating || 0));
           setFeedback(data.review.feedback || "");
-          setGoogleUrl(data.google_url || "");
-          setMessage(t("Dziękujemy — Twoja ocena jest już zapisana."));
+          setMessage("Dziękujemy — Twoja ocena jest już zapisana.");
         }
       });
   }, [token]);
@@ -46,23 +47,21 @@ export default function BookingReviewForm({ token }: { token: string }) {
     const data = await r.json();
     setBusy(false);
     if (!r.ok) {
-      setMessage(data.error || t("Nie udało się zapisać oceny."));
+      setMessage(data.error || "Nie udało się zapisać oceny.");
       return;
     }
     setGoogleUrl(data.google_url || "");
-    setMessage(rating === 5
-      ? t("Dziękujemy za 5/5! Jeśli chcesz, możesz teraz dodać opinię również w Google.")
-      : t("Dziękujemy za opinię. Twoje uwagi trafiły bezpośrednio do MATT TRANSPORT."));
+    setMessage("Dziękujemy za opinię. Twoje uwagi trafiły bezpośrednio do MATT TRANSPORT.");
   }
 
-  async function openGoogle() {
+  function trackGoogleClick() {
     if (!googleUrl) return;
-    await fetchCustomer(`/api/review/${token}`, {
+    void fetchCustomer(`/api/review/${token}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "google_click" })
+      body: JSON.stringify({ action: "google_click" }),
+      keepalive: true
     }).catch(() => null);
-    window.location.href = googleUrl;
   }
 
   return (
@@ -77,7 +76,7 @@ export default function BookingReviewForm({ token }: { token: string }) {
             <button
               key={n}
               type="button"
-              aria-label={`Ocena ${n} na 5`}
+              aria-label={t("Ocena {n} na 5").replace("{n}", String(n))}
               onClick={() => setRating(n)}
               style={{
                 fontSize: 34,
@@ -107,11 +106,16 @@ export default function BookingReviewForm({ token }: { token: string }) {
           {busy ? t("ZAPISYWANIE...") : t("ZAPISZ OCENĘ")}
         </button>
 
-        {message && <div className="admin-save-message" style={{ marginTop: 14 }}>{message}</div>}
+        {message && <div className="admin-save-message" style={{ marginTop: 14 }}>{t(message)}</div>}
 
-        {googleUrl && rating === 5 && (
-          <button className="btn secondary" style={{ width: "100%", marginTop: 14 }} onClick={openGoogle}>
-            {t("⭐ DODAJ OPINIĘ W GOOGLE")}</button>
+        {googleUrl && (
+          <div style={{ marginTop: 20 }}>
+            <p className="muted">{t("Opcjonalnie możesz wystawić publiczną opinię w Google, niezależnie od oceny w tym formularzu.")}</p>
+            <a className="btn secondary" style={{ display: "block", textAlign: "center", width: "100%", marginTop: 8 }} href={googleUrl}
+              target="_blank" rel="noopener noreferrer" onClick={trackGoogleClick}>
+              {t("⭐ DODAJ OPINIĘ W GOOGLE")}
+            </a>
+          </div>
         )}
       </div>
     </main>
