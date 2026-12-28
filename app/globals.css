@@ -2968,3 +2968,14 @@ main.container.dispatcher-page{max-width:1760px}
 .company-unpaid-online-alert{margin:12px 0 0;padding:12px 14px;border:1px solid rgba(235,95,85,.65);border-radius:10px;background:rgba(220,75,65,.12);color:#ffaaa4;font-weight:800}
 
 .dispatcher-unpaid-online-alert{display:block;margin:14px 0;padding:14px 16px;border:1px solid rgba(235,95,85,.7);border-radius:12px;background:rgba(220,75,65,.15);color:#ffaaa4;font-weight:900;text-align:center}
+
+/* Lightweight address feedback; no assets or animation library required. */
+.matt-address-field{display:block;position:relative;width:100%;min-width:0}
+.matt-address-field .matt-address-suggestions{display:block}
+.matt-address-resolved{display:flex;align-items:flex-start;gap:6px;margin-top:7px;color:#b9e8c8;font-size:12px;line-height:1.35}
+.matt-address-resolved>span{display:inline-grid;flex:0 0 17px;width:17px;height:17px;place-items:center;border:1px solid #78bc91;border-radius:50%;font-weight:800}
+.matt-address-field input[data-address-resolved=true]{border-color:#548b6b}
+@media (prefers-reduced-motion:no-preference){
+ .matt-address-resolved{animation:matt-address-in .18s ease-out both}
+ @keyframes matt-address-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+}

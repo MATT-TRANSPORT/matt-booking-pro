@@ -2,6 +2,7 @@
 import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingDateTime } from "@/lib/bookingDateTime";
 import { PUBLIC_BOOKING_FREE_PICKUP_KM } from "@/lib/bookingRouteBase";
 import RouteStopInput from "./RouteStopInput";
+import AddressAutocomplete from "./AddressAutocomplete";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -19,7 +20,6 @@ const airportExtraCopy: Record<string,[string,string,string]> = {"km · 30 km do
 // Contact validation is shared by desktop and mobile booking flows.
 airportExtraCopy["Podaj poprawny adres e-mail."] = ["Enter a valid email address.", "Bitte geben Sie eine gültige E-Mail-Adresse ein.", "Zadejte platnou e-mailovou adresu."];
 airportExtraCopy["Podaj poprawny numer telefonu."] = ["Enter a valid phone number.", "Bitte geben Sie eine gültige Telefonnummer ein.", "Zadejte platné telefonní číslo."];
-type Suggestion = { placeId?: string; text?: string };
 type AirportKey = string | "other";
 
 export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry}) {
@@ -42,7 +42,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [routeError,setRouteError] = useState("");
   const [routeRetry,setRouteRetry] = useState(0);
   const routeReady = !!address.trim() && calculatedAddress === address.trim() && !routeBusy && !routeError;
-  const [suggestions,setSuggestions] = useState<Suggestion[]>([]);
   const [routeStopsOut,setRouteStopsOut] = useState<string[]>([]);
   const [routeStopsBack,setRouteStopsBack] = useState<string[]>([]);
   const multiStopActive = airport !== "other";
@@ -51,7 +50,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [additionalStopAddress,setAdditionalStopAddress] = useState("");
   const [additionalStopPrimary,setAdditionalStopPrimary] = useState(true);
   const [additionalStopReturn,setAdditionalStopReturn] = useState(false);
-  const [additionalStopSuggestions,setAdditionalStopSuggestions] = useState<Suggestion[]>([]);
   const [additionalStopQuote,setAdditionalStopQuote] = useState<any>(null);
   const [additionalStopBusy,setAdditionalStopBusy] = useState(false);
   const [additionalStopError,setAdditionalStopError] = useState("");
@@ -103,19 +101,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   },[airports,airport]);
 
   useEffect(()=>{
-    if(address.trim().length<3){ setSuggestions([]); return; }
-    const controller = new AbortController();
-    const timer=setTimeout(async()=>{
-      try{
-        const r=await fetchCustomer(`/api/places?q=${encodeURIComponent(address)}`, {signal:controller.signal});
-        const d=await r.json();
-        if(!controller.signal.aborted) setSuggestions(r.ok ? d.suggestions??[] : []);
-      }catch{ if(!controller.signal.aborted) setSuggestions([]); }
-    },350);
-    return()=>{clearTimeout(timer); controller.abort();};
-  },[address]);
-
-  useEffect(()=>{
     const value = address.trim();
     const controller = new AbortController();
     setDistanceKm(0);
@@ -155,18 +140,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   },[serviceType]);
 
   useEffect(()=>{
-    if(!additionalStopEnabled||additionalStopAddress.trim().length<3){ setAdditionalStopSuggestions([]); return; }
-    const timer=setTimeout(async()=>{
-      try{
-        const r=await fetchCustomer(`/api/places?q=${encodeURIComponent(additionalStopAddress)}`);
-        const d=await r.json();
-        setAdditionalStopSuggestions(d.suggestions??[]);
-      }catch{ setAdditionalStopSuggestions([]); }
-    },350);
-    return()=>clearTimeout(timer);
-  },[additionalStopEnabled,additionalStopAddress]);
-
-  useEffect(()=>{
     const active=address.trim().length>=5 && airport!=="other"
       && (!multiStopActive || [...routeStopsOut,...routeStopsBack].every(s=>s.trim().length>=5))
       && (!additionalStopEnabled || additionalStopAddress.trim().length>=5);
@@ -191,10 +164,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     },500);
     return()=>{controller.abort();clearTimeout(timer);};
   },[additionalStopEnabled,additionalStopAddress,additionalStopPrimary,additionalStopReturn,address,airport,serviceType,routeStopsOut,routeStopsBack]);
-
-  function chooseAddress(value:string){
-    setAddress(value); setSuggestions([]);
-  }
 
   const standardAirport = airport!=="other";
   const item = standardAirport ? airports[airport] : null;
@@ -387,8 +356,8 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     {multiStopActive && <div className="route-status">{additionalStopBusy?t("Obliczanie objazdu..."):additionalStopError|| (additionalStopQuote ? t("Wyliczono trasę ze wszystkimi przystankami.") : t("Uzupełnij adresy."))}</div>}
   </div>;
   const renderLegacyAdditionalStopBox = () => !additionalStopEnabled ? <button type="button" className="btn secondary additional-stop-toggle" onClick={()=>setAdditionalStopEnabled(true)}>{t("+ DODAJ DODATKOWY ADRES / PRZYSTANEK")}</button> : <div className="additional-stop-box">
-    <div className="additional-stop-head"><div><strong>{t("Dodatkowy adres / przystanek")}</strong><small>{t("+20,00 zł za każdy użyty kierunek. Dopłata kilometrowa tylko za faktyczny objazd poza normalną trasę.")}</small></div><button type="button" className="btn secondary" onClick={()=>{setAdditionalStopEnabled(false);setAdditionalStopAddress("");setAdditionalStopPrimary(true);setAdditionalStopReturn(false);setAdditionalStopSuggestions([]);setAdditionalStopQuote(null);setAdditionalStopError("");}}>{t("USUŃ")}</button></div>
-    <label>{t("Adres dodatkowego przystanku")}<input value={additionalStopAddress} onChange={e=>setAdditionalStopAddress(e.target.value)} autoComplete="off" placeholder={t("Wpisz drugi adres")}/>{additionalStopSuggestions.length>0&&<div className="address-suggestions">{additionalStopSuggestions.slice(0,5).map((x,i)=><button key={x.placeId??i} type="button" onClick={()=>{setAdditionalStopAddress(x.text??"");setAdditionalStopSuggestions([]);}}>{x.text}</button>)}</div>}</label>
+    <div className="additional-stop-head"><div><strong>{t("Dodatkowy adres / przystanek")}</strong><small>{t("+20,00 zł za każdy użyty kierunek. Dopłata kilometrowa tylko za faktyczny objazd poza normalną trasę.")}</small></div><button type="button" className="btn secondary" onClick={()=>{setAdditionalStopEnabled(false);setAdditionalStopAddress("");setAdditionalStopPrimary(true);setAdditionalStopReturn(false);setAdditionalStopQuote(null);setAdditionalStopError("");}}>{t("USUŃ")}</button></div>
+    <label>{t("Adres dodatkowego przystanku")}<AddressAutocomplete value={additionalStopAddress} onChange={setAdditionalStopAddress} locale={locale} label={t("Adres dodatkowego przystanku")} placeholder={t("Wpisz drugi adres")}/></label>
     {serviceType==="roundtrip"?<div className="additional-stop-directions"><label><input type="checkbox" checked={additionalStopPrimary} onChange={e=>setAdditionalStopPrimary(e.target.checked)}/> {t("Wyjazd na lotnisko (+20 zł)")}</label><label><input type="checkbox" checked={additionalStopReturn} onChange={e=>setAdditionalStopReturn(e.target.checked)}/> {t("Powrót z lotniska (+20 zł)")}</label></div>:<p className="muted">{t("Przystanek dotyczy tego przejazdu · +20,00 zł.")}</p>}
     {additionalStopBusy&&<div className="route-status">{t("Obliczanie objazdu...")}</div>}
     {additionalStopError&&<div className="booking-error">{additionalStopError}</div>}
@@ -425,8 +394,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         <h1>{t("Trasa i lotnisko")}</h1>
         {plannerImported&&<p className="route-status ok" role="status">{t("Adres i godzina wyjazdu zostały uzupełnione na podstawie planera. Sprawdź je przed rezerwacją.")}</p>}
         <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}
-          <input value={address} onChange={e=>setAddress(e.target.value)} placeholder={t("Wpisz adres")}/>
-          {suggestions.length>0&&<div className="address-suggestions">{suggestions.slice(0,5).map((s,i)=><button key={s.placeId??i} type="button" onClick={()=>chooseAddress(s.text??"")}>{s.text}</button>)}</div>}
+          <AddressAutocomplete value={address} onChange={setAddress} locale={locale} label={serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")} placeholder={t("Wpisz adres")}/>
         </label>
         {renderRouteStatus()}
         {renderAirportSelect()}
@@ -519,7 +487,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       </div>
       <h3>{t("Trasa")}</h3>
       <div className="grid">
-        <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}<input value={address} onChange={e=>setAddress(e.target.value)} placeholder={t("Wpisz adres")}/>{suggestions.length>0&&<div className="address-suggestions">{suggestions.slice(0,5).map((s,i)=><button key={s.placeId??i} type="button" onClick={()=>chooseAddress(s.text??"")}>{s.text}</button>)}</div>}</label>
+        <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}<AddressAutocomplete value={address} onChange={setAddress} locale={locale} label={serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")} placeholder={t("Wpisz adres")}/></label>
         {renderAirportSelect()}
       </div>
       {renderRouteStatus()}

@@ -2,6 +2,7 @@
 import { bookingToday, isPastBookingDate, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { isSlPoland, type CompanyPaymentMethod } from "@/lib/companyPaymentMethod";
 import RouteStopInput from "./RouteStopInput";
+import AddressAutocomplete from "./AddressAutocomplete";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -81,7 +82,6 @@ export default function CompanyBookingForm({
   const [paymentMethod, setPaymentMethod] =
     useState<CompanyPaymentMethod>("company_transfer");
   const [paymentInitialized, setPaymentInitialized] = useState(false);
-  const [suggestions, setSuggestions] = useState<any[]>([]);
   const [routeStopsOut, setRouteStopsOut] = useState<string[]>([]);
   const [routeStopsBack, setRouteStopsBack] = useState<string[]>([]);
   const multiStopActive = true;
@@ -90,7 +90,6 @@ export default function CompanyBookingForm({
   const [additionalStopAddress, setAdditionalStopAddress] = useState("");
   const [additionalStopPrimary, setAdditionalStopPrimary] = useState(true);
   const [additionalStopReturn, setAdditionalStopReturn] = useState(false);
-  const [additionalStopSuggestions, setAdditionalStopSuggestions] = useState<any[]>([]);
   const [quote, setQuote] = useState<any>(null);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quoteError, setQuoteError] = useState("");
@@ -118,25 +117,6 @@ export default function CompanyBookingForm({
   }, [passengers]);
 
   useEffect(() => {
-    if (address.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetchCustomer(`/api/places?q=${encodeURIComponent(address)}`);
-        const data = await response.json();
-        setSuggestions(data.suggestions ?? []);
-      } catch {
-        setSuggestions([]);
-      }
-    }, 350);
-
-    return () => clearTimeout(timer);
-  }, [address]);
-
-  useEffect(() => {
     if (serviceType !== "roundtrip") setAdditionalStopReturn(false);
   }, [serviceType]);
   useEffect(() => {
@@ -145,23 +125,6 @@ export default function CompanyBookingForm({
     if (fallback) setAirport(fallback);
   }, [airports, airport]);
 
-
-  useEffect(() => {
-    if (!additionalStopEnabled || additionalStopAddress.trim().length < 3) {
-      setAdditionalStopSuggestions([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetchCustomer(`/api/places?q=${encodeURIComponent(additionalStopAddress)}`);
-        const data = await response.json();
-        setAdditionalStopSuggestions(data.suggestions ?? []);
-      } catch {
-        setAdditionalStopSuggestions([]);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [additionalStopEnabled, additionalStopAddress]);
 
   useEffect(() => {
     setQuote(null);
@@ -433,8 +396,6 @@ export default function CompanyBookingForm({
                 if (selected?.address) {
                   const value = String(selected.address);
                   setAddress(value);
-                  setSuggestions([]);
-                  
                 }
               }}
             >
@@ -448,19 +409,7 @@ export default function CompanyBookingForm({
         <div className="grid">
           <label className={serviceType === "from_airport" ? "route-address second" : "route-address first"}>
             {serviceType === "from_airport" ? t("Adres docelowy") : t("Adres odbioru")}
-            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
-            {suggestions.length > 0 && (
-              <div className="address-suggestions">
-                {suggestions.slice(0, 5).map((s: any, i: number) => (
-                  <button key={s.placeId ?? i} type="button" onClick={() => {
-                    const value = String(s?.text ?? "");
-                    setAddress(value);
-                    setSuggestions([]);
-                    
-                  }}>{s.text}</button>
-                ))}
-              </div>
-            )}
+            <AddressAutocomplete value={address} onChange={setAddress} locale={locale} label={serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}/>
           </label>
 
           <label className={serviceType === "from_airport" ? "route-airport first" : "route-airport second"}>
