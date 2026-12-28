@@ -2,6 +2,7 @@
 import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingDateTime } from "@/lib/bookingDateTime";
 import { PUBLIC_BOOKING_FREE_PICKUP_KM } from "@/lib/bookingRouteBase";
 import RouteStopInput from "./RouteStopInput";
+import AddressAutocomplete from "./AddressAutocomplete";
 import { customerFetch } from "@/lib/customerFetch";
 import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
@@ -15,11 +16,10 @@ import type { BookingEntry } from "@/lib/bookingEntry";
 import { takeAirportPlannerHandoff } from "@/lib/airportPlannerHandoff";
 
 const airportCopy: Record<string,[string,string,string]> = {"Dziękujemy! Rezerwacja przyjęta":["Thank you! Booking received","Vielen Dank! Buchung eingegangen","Děkujeme! Rezervace přijata"],"🕐 Oczekuje na potwierdzenie":["🕐 Awaiting confirmation","🕐 Bestätigung ausstehend","🕐 Čeká na potvrzení"],"Co dalej?":["What happens next?","Wie geht es weiter?","Co bude dál?"],"Twoje zgłoszenie zostało przyjęte. Potwierdzimy rezerwację najszybciej jak to możliwe.":["Your request has been received. We will confirm your booking as soon as possible.","Ihre Anfrage ist eingegangen. Wir bestätigen Ihre Buchung schnellstmöglich.","Vaši poptávku jsme přijali. Rezervaci potvrdíme co nejdříve."],"Oczekuj wiadomości e-mail lub kontaktu z MATT TRANSPORT.":["Please look out for an email or contact from MATT TRANSPORT.","Bitte achten Sie auf eine E-Mail oder Nachricht von MATT TRANSPORT.","Očekávejte e-mail nebo kontakt od MATT TRANSPORT."],"Jakiego przejazdu potrzebujesz?":["What transfer do you need?","Welche Fahrt benötigen Sie?","Jakou přepravu potřebujete?"],"Trasa i lotnisko":["Route and airport","Strecke und Flughafen","Trasa a letiště"],"Termin przejazdu":["Travel date and time","Reisetermin","Termín jízdy"],"Wybierz pojazd":["Choose your vehicle","Fahrzeug auswählen","Vyberte vozidlo"],"Twoje dane":["Your details","Ihre Angaben","Vaše údaje"],"Podsumowanie":["Summary","Zusammenfassung","Shrnutí"],"Zarezerwuj transfer lotniskowy":["Book an airport transfer","Flughafentransfer buchen","Rezervovat letištní transfer"],"Sposób płatności":["Payment method","Zahlungsart","Způsob platby"],"Trasa":["Route","Strecke","Trasa"],"Termin":["Date and time","Termin","Termín"],"Pojazd":["Vehicle","Fahrzeug","Vozidlo"],"Dane klienta":["Customer details","Kundendaten","Údaje zákazníka"],"Adres docelowy":["Destination address","Zieladresse","Cílová adresa"],"Adres odbioru":["Pickup address","Abholadresse","Adresa vyzvednutí"],"Wpisz adres":["Enter address","Adresse eingeben","Zadejte adresu"],"Data":["Date","Datum","Datum"],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lot wylotowy":["Outbound flight","Hinflug","Odletový let"],"Numer lotu":["Flight number","Flugnummer","Číslo letu"],"Pasażerowie":["Passengers","Fahrgäste","Cestující"],"Data powrotu":["Return date","Rückfahrtdatum","Datum návratu"],"Godzina przylotu powrotnego":["Return flight arrival time","Ankunftszeit des Rückflugs","Čas příletu zpátečního letu"],"Lot powrotny":["Return flight","Rückflug","Zpáteční let"],"Imię i nazwisko":["Full name","Vor- und Nachname","Jméno a příjmení"],"Telefon":["Phone","Telefon","Telefon"],"E-mail":["Email","E-Mail","E-mail"],"Faktura VAT":["VAT invoice","MwSt.-Rechnung","Faktura s DPH"],"Nie":["No","Nein","Ne"],"Tak, +8%":["Yes, +8%","Ja, +8%","Ano, +8 %"],"Uwagi do rezerwacji":["Booking notes","Anmerkungen zur Buchung","Poznámky k rezervaci"],"Lotnisko":["Airport","Flughafen","Letiště"],"Jakie lotnisko?":["Which airport?","Welcher Flughafen?","Jaké letiště?"],"np. Berlin Brandenburg":["e.g. Berlin Brandenburg","z. B. Berlin Brandenburg","např. Berlín Brandenburg"]};
-const airportExtraCopy: Record<string,[string,string,string]> = {"km · 30 km dojazdu i do 10 km objazdu w cenie.":["km · 30 km pickup and up to 10 km detour included.","km · 30 km Anfahrt und bis zu 10 km Umweg inklusive.","km · 30 km příjezdu a až 10 km objížďky v ceně."],"NOWA REZERWACJA":["NEW BOOKING","NEUE BUCHUNG","NOVÁ REZERVACE"],"WSTECZ":["BACK","ZURÜCK","ZPĚT"],"DALEJ":["NEXT","WEITER","DALŠÍ"],"PODSUMOWANIE":["SUMMARY","ZUSAMMENFASSUNG","SHRNUTÍ"],"ZAREZERWUJ":["BOOK NOW","JETZT BUCHEN","REZERVOVAT"],"ZAPISYWANIE...":["SAVING...","WIRD GESPEICHERT...","UKLÁDÁNÍ..."],"OBLICZANIE TRASY...":["CALCULATING ROUTE...","ROUTE WIRD BERECHNET...","VÝPOČET TRASY..."],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lotnisko":["Airport","Flughafen","Letiště"],"ZADZWOŃ":["CALL US","ANRUFEN","ZAVOLEJTE"],"OBLICZ PONOWNIE":["RECALCULATE","ERNEUT BERECHNEN","PŘEPOČÍTAT"],"ZADZWOŃ I ZAPYTAJ O CENĘ":["CALL FOR A QUOTE","PREIS TELEFONISCH ERFRAGEN","ZAVOLEJTE PRO CENU"],"Adres dodatkowego przystanku":["Additional stop address","Adresse des Zwischenstopps","Adresa další zastávky"],"Wpisz drugi adres":["Enter another address","Weitere Adresse eingeben","Zadejte další adresu"],"USUŃ":["REMOVE","ENTFERNEN","ODSTRANIT"],"Obliczanie dojazdu do adresu...":["Calculating route to address...","Route zur Adresse wird berechnet...","Výpočet trasy k adrese..."],"Obliczanie objazdu...":["Calculating detour...","Umweg wird berechnet...","Výpočet objížďky..."],"+ DODAJ DODATKOWY ADRES / PRZYSTANEK":["+ ADD ANOTHER ADDRESS / STOP","+ WEITERE ADRESSE / ZWISCHENSTOPP","+ PŘIDAT DALŠÍ ADRESU / ZASTÁVKU"],"Wyjazd na lotnisko (+20 zł)":["Outbound to airport (+20 PLN)","Hinfahrt zum Flughafen (+20 PLN)","Cesta na letiště (+20 PLN)"],"Powrót z lotniska (+20 zł)":["Return from airport (+20 PLN)","Rückfahrt vom Flughafen (+20 PLN)","Návrat z letiště (+20 PLN)"]};
+const airportExtraCopy: Record<string,[string,string,string]> = {"30 km dojazdu z centrum Rybnika i do 10 km objazdu w cenie.":["30 km from central Rybnik and up to 10 km detour included.","30 km Anfahrt ab Rybnik-Zentrum und bis zu 10 km Umweg inklusive.","30 km příjezdu z centra Rybniku a až 10 km objížďky v ceně."],"NOWA REZERWACJA":["NEW BOOKING","NEUE BUCHUNG","NOVÁ REZERVACE"],"WSTECZ":["BACK","ZURÜCK","ZPĚT"],"DALEJ":["NEXT","WEITER","DALŠÍ"],"PODSUMOWANIE":["SUMMARY","ZUSAMMENFASSUNG","SHRNUTÍ"],"ZAREZERWUJ":["BOOK NOW","JETZT BUCHEN","REZERVOVAT"],"ZAPISYWANIE...":["SAVING...","WIRD GESPEICHERT...","UKLÁDÁNÍ..."],"OBLICZANIE TRASY...":["CALCULATING ROUTE...","ROUTE WIRD BERECHNET...","VÝPOČET TRASY..."],"Godzina przylotu":["Arrival time","Ankunftszeit","Čas příletu"],"Godzina wyjazdu na lotnisko":["Departure time to airport","Abfahrtszeit zum Flughafen","Čas odjezdu na letiště"],"Lotnisko":["Airport","Flughafen","Letiště"],"ZADZWOŃ":["CALL US","ANRUFEN","ZAVOLEJTE"],"OBLICZ PONOWNIE":["RECALCULATE","ERNEUT BERECHNEN","PŘEPOČÍTAT"],"ZADZWOŃ I ZAPYTAJ O CENĘ":["CALL FOR A QUOTE","PREIS TELEFONISCH ERFRAGEN","ZAVOLEJTE PRO CENU"],"Adres dodatkowego przystanku":["Additional stop address","Adresse des Zwischenstopps","Adresa další zastávky"],"Wpisz drugi adres":["Enter another address","Weitere Adresse eingeben","Zadejte další adresu"],"USUŃ":["REMOVE","ENTFERNEN","ODSTRANIT"],"Obliczanie dojazdu do adresu...":["Calculating route to address...","Route zur Adresse wird berechnet...","Výpočet trasy k adrese..."],"Obliczanie objazdu...":["Calculating detour...","Umweg wird berechnet...","Výpočet objížďky..."],"+ DODAJ DODATKOWY ADRES / PRZYSTANEK":["+ ADD ANOTHER ADDRESS / STOP","+ WEITERE ADRESSE / ZWISCHENSTOPP","+ PŘIDAT DALŠÍ ADRESU / ZASTÁVKU"],"Wyjazd na lotnisko (+20 zł)":["Outbound to airport (+20 PLN)","Hinfahrt zum Flughafen (+20 PLN)","Cesta na letiště (+20 PLN)"],"Powrót z lotniska (+20 zł)":["Return from airport (+20 PLN)","Rückfahrt vom Flughafen (+20 PLN)","Návrat z letiště (+20 PLN)"]};
 // Contact validation is shared by desktop and mobile booking flows.
 airportExtraCopy["Podaj poprawny adres e-mail."] = ["Enter a valid email address.", "Bitte geben Sie eine gültige E-Mail-Adresse ein.", "Zadejte platnou e-mailovou adresu."];
 airportExtraCopy["Podaj poprawny numer telefonu."] = ["Enter a valid phone number.", "Bitte geben Sie eine gültige Telefonnummer ein.", "Zadejte platné telefonní číslo."];
-type Suggestion = { placeId?: string; text?: string };
 type AirportKey = string | "other";
 
 export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry}) {
@@ -42,7 +42,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [routeError,setRouteError] = useState("");
   const [routeRetry,setRouteRetry] = useState(0);
   const routeReady = !!address.trim() && calculatedAddress === address.trim() && !routeBusy && !routeError;
-  const [suggestions,setSuggestions] = useState<Suggestion[]>([]);
   const [routeStopsOut,setRouteStopsOut] = useState<string[]>([]);
   const [routeStopsBack,setRouteStopsBack] = useState<string[]>([]);
   const multiStopActive = airport !== "other";
@@ -51,7 +50,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const [additionalStopAddress,setAdditionalStopAddress] = useState("");
   const [additionalStopPrimary,setAdditionalStopPrimary] = useState(true);
   const [additionalStopReturn,setAdditionalStopReturn] = useState(false);
-  const [additionalStopSuggestions,setAdditionalStopSuggestions] = useState<Suggestion[]>([]);
   const [additionalStopQuote,setAdditionalStopQuote] = useState<any>(null);
   const [additionalStopBusy,setAdditionalStopBusy] = useState(false);
   const [additionalStopError,setAdditionalStopError] = useState("");
@@ -103,19 +101,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   },[airports,airport]);
 
   useEffect(()=>{
-    if(address.trim().length<3){ setSuggestions([]); return; }
-    const controller = new AbortController();
-    const timer=setTimeout(async()=>{
-      try{
-        const r=await fetchCustomer(`/api/places?q=${encodeURIComponent(address)}`, {signal:controller.signal});
-        const d=await r.json();
-        if(!controller.signal.aborted) setSuggestions(r.ok ? d.suggestions??[] : []);
-      }catch{ if(!controller.signal.aborted) setSuggestions([]); }
-    },350);
-    return()=>{clearTimeout(timer); controller.abort();};
-  },[address]);
-
-  useEffect(()=>{
     const value = address.trim();
     const controller = new AbortController();
     setDistanceKm(0);
@@ -155,18 +140,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   },[serviceType]);
 
   useEffect(()=>{
-    if(!additionalStopEnabled||additionalStopAddress.trim().length<3){ setAdditionalStopSuggestions([]); return; }
-    const timer=setTimeout(async()=>{
-      try{
-        const r=await fetchCustomer(`/api/places?q=${encodeURIComponent(additionalStopAddress)}`);
-        const d=await r.json();
-        setAdditionalStopSuggestions(d.suggestions??[]);
-      }catch{ setAdditionalStopSuggestions([]); }
-    },350);
-    return()=>clearTimeout(timer);
-  },[additionalStopEnabled,additionalStopAddress]);
-
-  useEffect(()=>{
     const active=address.trim().length>=5 && airport!=="other"
       && (!multiStopActive || [...routeStopsOut,...routeStopsBack].every(s=>s.trim().length>=5))
       && (!additionalStopEnabled || additionalStopAddress.trim().length>=5);
@@ -191,10 +164,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     },500);
     return()=>{controller.abort();clearTimeout(timer);};
   },[additionalStopEnabled,additionalStopAddress,additionalStopPrimary,additionalStopReturn,address,airport,serviceType,routeStopsOut,routeStopsBack]);
-
-  function chooseAddress(value:string){
-    setAddress(value); setSuggestions([]);
-  }
 
   const standardAirport = airport!=="other";
   const item = standardAirport ? airports[airport] : null;
@@ -365,7 +334,6 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   const renderRouteStatus = () => airport!=="other" && <div aria-live="polite">
     {routeBusy && <div className="route-status">{t("Obliczanie dojazdu do adresu...")}</div>}
     {routeError && <div className="booking-error">{routeError}<br/><button type="button" className="btn secondary" onClick={()=>setRouteRetry(n=>n+1)}>{t("OBLICZ PONOWNIE")}</button></div>}
-    {routeReady && <div className="route-status ok">{t("Dojazd z bazy w centrum Rybnika:")}{distanceKm.toFixed(1)} {t("km · 30 km dojazdu i do 10 km objazdu w cenie.")}</div>}
   </div>;
 
   const renderAdditionalStopBox = () => <div className="additional-stop-box">
@@ -387,8 +355,8 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     {multiStopActive && <div className="route-status">{additionalStopBusy?t("Obliczanie objazdu..."):additionalStopError|| (additionalStopQuote ? t("Wyliczono trasę ze wszystkimi przystankami.") : t("Uzupełnij adresy."))}</div>}
   </div>;
   const renderLegacyAdditionalStopBox = () => !additionalStopEnabled ? <button type="button" className="btn secondary additional-stop-toggle" onClick={()=>setAdditionalStopEnabled(true)}>{t("+ DODAJ DODATKOWY ADRES / PRZYSTANEK")}</button> : <div className="additional-stop-box">
-    <div className="additional-stop-head"><div><strong>{t("Dodatkowy adres / przystanek")}</strong><small>{t("+20,00 zł za każdy użyty kierunek. Dopłata kilometrowa tylko za faktyczny objazd poza normalną trasę.")}</small></div><button type="button" className="btn secondary" onClick={()=>{setAdditionalStopEnabled(false);setAdditionalStopAddress("");setAdditionalStopPrimary(true);setAdditionalStopReturn(false);setAdditionalStopSuggestions([]);setAdditionalStopQuote(null);setAdditionalStopError("");}}>{t("USUŃ")}</button></div>
-    <label>{t("Adres dodatkowego przystanku")}<input value={additionalStopAddress} onChange={e=>setAdditionalStopAddress(e.target.value)} autoComplete="off" placeholder={t("Wpisz drugi adres")}/>{additionalStopSuggestions.length>0&&<div className="address-suggestions">{additionalStopSuggestions.slice(0,5).map((x,i)=><button key={x.placeId??i} type="button" onClick={()=>{setAdditionalStopAddress(x.text??"");setAdditionalStopSuggestions([]);}}>{x.text}</button>)}</div>}</label>
+    <div className="additional-stop-head"><div><strong>{t("Dodatkowy adres / przystanek")}</strong><small>{t("+20,00 zł za każdy użyty kierunek. Dopłata kilometrowa tylko za faktyczny objazd poza normalną trasę.")}</small></div><button type="button" className="btn secondary" onClick={()=>{setAdditionalStopEnabled(false);setAdditionalStopAddress("");setAdditionalStopPrimary(true);setAdditionalStopReturn(false);setAdditionalStopQuote(null);setAdditionalStopError("");}}>{t("USUŃ")}</button></div>
+    <label>{t("Adres dodatkowego przystanku")}<AddressAutocomplete value={additionalStopAddress} onChange={setAdditionalStopAddress} locale={locale} label={t("Adres dodatkowego przystanku")} placeholder={t("Wpisz drugi adres")}/></label>
     {serviceType==="roundtrip"?<div className="additional-stop-directions"><label><input type="checkbox" checked={additionalStopPrimary} onChange={e=>setAdditionalStopPrimary(e.target.checked)}/> {t("Wyjazd na lotnisko (+20 zł)")}</label><label><input type="checkbox" checked={additionalStopReturn} onChange={e=>setAdditionalStopReturn(e.target.checked)}/> {t("Powrót z lotniska (+20 zł)")}</label></div>:<p className="muted">{t("Przystanek dotyczy tego przejazdu · +20,00 zł.")}</p>}
     {additionalStopBusy&&<div className="route-status">{t("Obliczanie objazdu...")}</div>}
     {additionalStopError&&<div className="booking-error">{additionalStopError}</div>}
@@ -425,8 +393,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         <h1>{t("Trasa i lotnisko")}</h1>
         {plannerImported&&<p className="route-status ok" role="status">{t("Adres i godzina wyjazdu zostały uzupełnione na podstawie planera. Sprawdź je przed rezerwacją.")}</p>}
         <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}
-          <input value={address} onChange={e=>setAddress(e.target.value)} placeholder={t("Wpisz adres")}/>
-          {suggestions.length>0&&<div className="address-suggestions">{suggestions.slice(0,5).map((s,i)=><button key={s.placeId??i} type="button" onClick={()=>chooseAddress(s.text??"")}>{s.text}</button>)}</div>}
+          <AddressAutocomplete value={address} onChange={setAddress} locale={locale} label={serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")} placeholder={t("Wpisz adres")}/>
         </label>
         {renderRouteStatus()}
         {renderAirportSelect()}
@@ -492,7 +459,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         <h1>{t("Podsumowanie")}</h1>
         <div className="wizard-summary">
           <div><span>{t("Trasa")}</span><strong>{routeText}</strong></div>
-          <div><span>{t("Dojazd do adresu")}</span><strong>{routeReady?`${distanceKm.toFixed(1)} km`:routeBusy?t("Obliczanie..."):t("Nieobliczony")}</strong></div>
+          <div><span>{t("Dojazd do adresu")}{routeReady&&<small className="booking-price-rule" style={{display:"block",marginTop:4,lineHeight:1.35}}>{t("30 km dojazdu z centrum Rybnika i do 10 km objazdu w cenie.")}</small>}</span><strong style={routeReady?{whiteSpace:"nowrap"}:undefined}>{routeReady?`${distanceKm.toFixed(1)} km`:routeBusy?t("Obliczanie..."):t("Nieobliczony")}</strong></div>
           <div><span>{t("Termin")}</span><strong>{travelDate} {travelTime}</strong></div>
           {serviceType==="roundtrip"&&<div><span>{t("Powrót")}</span><strong>{returnDate} {returnTime}</strong></div>}
           <div><span>{t("Pojazd")}</span><strong>{vehicle==="car"?t("Samochód osobowy"):t("Bus do 8 osób")}</strong></div>
@@ -519,7 +486,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
       </div>
       <h3>{t("Trasa")}</h3>
       <div className="grid">
-        <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}<input value={address} onChange={e=>setAddress(e.target.value)} placeholder={t("Wpisz adres")}/>{suggestions.length>0&&<div className="address-suggestions">{suggestions.slice(0,5).map((s,i)=><button key={s.placeId??i} type="button" onClick={()=>chooseAddress(s.text??"")}>{s.text}</button>)}</div>}</label>
+        <label>{serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")}<AddressAutocomplete value={address} onChange={setAddress} locale={locale} label={serviceType==="from_airport"?t("Adres docelowy"):t("Adres odbioru")} placeholder={t("Wpisz adres")}/></label>
         {renderAirportSelect()}
       </div>
       {renderRouteStatus()}
@@ -575,7 +542,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         <a className="btn" style={{width:"100%",marginTop:16}} href="tel:+48691242691">📞 {t("ZADZWOŃ")}</a>
       </>:<>
         <div className="row"><span>{t("Trasa")}</span><strong>{routeText}</strong></div>
-        <div className="row"><span>{t("Dojazd do adresu")}</span><strong>{routeReady?`${distanceKm.toFixed(1)} km`:routeBusy?t("Obliczanie..."):t("Nieobliczony")}</strong></div>
+        <div className="row"><span>{t("Dojazd do adresu")}{routeReady&&<small className="booking-price-rule" style={{display:"block",marginTop:4,lineHeight:1.35}}>{t("30 km dojazdu z centrum Rybnika i do 10 km objazdu w cenie.")}</small>}</span><strong style={routeReady?{whiteSpace:"nowrap"}:undefined}>{routeReady?`${distanceKm.toFixed(1)} km`:routeBusy?t("Obliczanie..."):t("Nieobliczony")}</strong></div>
         <div className="row"><span>{t("Termin")}</span><strong>{travelDate||"—"} {travelTime||""}</strong></div>
         {serviceType==="roundtrip"&&<div className="row"><span>{t("Powrót")}</span><strong>{returnDate||"—"} {returnTime||""}</strong></div>}
         <div className="row"><span>{t("Cena bazowa")}</span><strong>{quote.base.toFixed(2)} zł</strong></div>

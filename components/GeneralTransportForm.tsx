@@ -6,8 +6,8 @@ const generalCopy: Record<string,[string,string,string]> = {"Zapytanie o transpo
 
 
 import { useEffect, useMemo, useState } from "react";
+import AddressAutocomplete from "./AddressAutocomplete";
 
-type Suggestion = { placeId?: string; text?: string };
 
 function formatDuration(seconds: number) {
   if (!seconds) return "";
@@ -23,8 +23,6 @@ export default function GeneralTransportForm() {
   const t=(key:string)=>locale==="pl"?key:generalCopy[key]?.[locale==="en"?0:locale==="de"?1:2]??key;
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [originSuggestions, setOriginSuggestions] = useState<Suggestion[]>([]);
-  const [destinationSuggestions, setDestinationSuggestions] = useState<Suggestion[]>([]);
   const [roundtrip, setRoundtrip] = useState(false);
   const [travelDate, setTravelDate] = useState("");
   const [travelTime, setTravelTime] = useState("");
@@ -46,45 +44,24 @@ export default function GeneralTransportForm() {
   const [success, setSuccess] = useState<any>(null);
 
   useEffect(() => {
-    if (origin.trim().length < 3) { setOriginSuggestions([]); return; }
+    setRoute(null);
+    if (origin.trim().length < 5 || destination.trim().length < 5) { setRouteBusy(false); return; }
+    const controller=new AbortController();
+    setRouteBusy(true);
     const timer = window.setTimeout(async () => {
-      try {
-        const r = await fetchCustomer(`/api/places?q=${encodeURIComponent(origin)}`);
-        const d = await r.json();
-        setOriginSuggestions(d.suggestions ?? []);
-      } catch { setOriginSuggestions([]); }
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [origin]);
-
-  useEffect(() => {
-    if (destination.trim().length < 3) { setDestinationSuggestions([]); return; }
-    const timer = window.setTimeout(async () => {
-      try {
-        const r = await fetchCustomer(`/api/places?q=${encodeURIComponent(destination)}`);
-        const d = await r.json();
-        setDestinationSuggestions(d.suggestions ?? []);
-      } catch { setDestinationSuggestions([]); }
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [destination]);
-
-  useEffect(() => {
-    if (origin.trim().length < 5 || destination.trim().length < 5) { setRoute(null); return; }
-    const timer = window.setTimeout(async () => {
-      setRouteBusy(true);
       try {
         const r = await fetchCustomer("/api/general-route", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ origin, destination })
+          body: JSON.stringify({ origin, destination }),
+          signal: controller.signal
         });
         const d = await r.json();
-        setRoute(r.ok ? d : null);
-      } catch { setRoute(null); }
-      setRouteBusy(false);
+        if(!controller.signal.aborted) setRoute(r.ok ? d : null);
+      } catch { if(!controller.signal.aborted) setRoute(null); }
+      finally {if(!controller.signal.aborted) setRouteBusy(false);}
     }, 550);
-    return () => window.clearTimeout(timer);
+    return () => {window.clearTimeout(timer);controller.abort();};
   }, [origin, destination]);
 
   useEffect(() => {
@@ -152,12 +129,10 @@ export default function GeneralTransportForm() {
       <h2>{t("1. Trasa")}</h2>
       <div className="grid">
         <label>{t("Punkt A — skąd jedziemy")}
-          <input value={origin} onChange={(e)=>setOrigin(e.target.value)} placeholder={t("Wpisz adres odbioru")} autoComplete="off" />
-          {originSuggestions.length>0 && <div className="address-suggestions">{originSuggestions.slice(0,5).map((x,i)=><button type="button" key={x.placeId??i} onClick={()=>{setOrigin(x.text??"");setOriginSuggestions([]);}}>{x.text}</button>)}</div>}
+          <AddressAutocomplete value={origin} onChange={setOrigin} locale={locale} label={t("Punkt A — skąd jedziemy")} placeholder={t("Wpisz adres odbioru")}/>
         </label>
         <label>{t("Punkt B — dokąd jedziemy")}
-          <input value={destination} onChange={(e)=>setDestination(e.target.value)} placeholder={t("Wpisz adres docelowy")} autoComplete="off" />
-          {destinationSuggestions.length>0 && <div className="address-suggestions">{destinationSuggestions.slice(0,5).map((x,i)=><button type="button" key={x.placeId??i} onClick={()=>{setDestination(x.text??"");setDestinationSuggestions([]);}}>{x.text}</button>)}</div>}
+          <AddressAutocomplete value={destination} onChange={setDestination} locale={locale} label={t("Punkt B — dokąd jedziemy")} placeholder={t("Wpisz adres docelowy")}/>
         </label>
       </div>
       <label className="general-roundtrip-check"><input type="checkbox" checked={roundtrip} onChange={(e)=>setRoundtrip(e.target.checked)} />{t(" Potrzebuję również transportu powrotnego")}</label>

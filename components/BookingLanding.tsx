@@ -9,6 +9,16 @@ import {BOOKING_LANGUAGE_NAMES,BOOKING_LOCALES,bookingHubTranslations,isBookingL
 
 const MAIN_SITE_URL = "https://www.matt-transport.pl/";
 
+function ServiceIcon({kind}:{kind:"airport"|"wedding"|"transport"}){
+ return <span className="booking-service-icon matt-service-icon" aria-hidden="true">
+  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
+    {kind==="airport"&&<path d="M12 2c1 0 1.5 1 1.5 2.4V9l7.5 5v2l-7.5-2v4l2.5 2v1.5l-4-1-4 1V20l2.5-2v-4L3 16v-2l7.5-5V4.4C10.5 3 11 2 12 2Z"/>}
+    {kind==="wedding"&&<><circle cx="9" cy="14" r="6"/><circle cx="15" cy="14" r="6"/><path d="m9 8-2-3 2-2 2 2-2 3"/></>}
+    {kind==="transport"&&<><path d="M3 16V7a2 2 0 0 1 2-2h10l4 4 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18M8 5v6M13 5v6M4 15h2m12 0h3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></>}
+  </svg>
+ </span>;
+}
+
 export default function BookingLanding({initialEntry}: {initialEntry?: BookingEntry}){
  const [step,setStep]=useState(1);
  const locale = useCustomerLocale();
@@ -43,13 +53,13 @@ export default function BookingLanding({initialEntry}: {initialEntry?: BookingEn
    <p className="muted">{t.intro}</p>
    <div className="booking-service-grid">
     <a className="booking-service-card" href={localized("/booking?service=airport")}>
-      <span className="booking-service-icon">✈️</span><strong>{t.airport}</strong><small>{t.airportDesc}</small><b>{t.choose}</b>
+      <ServiceIcon kind="airport"/><strong>{t.airport}</strong><small>{t.airportDesc}</small><b>{t.choose}</b>
     </a>
     <a className="booking-service-card" href={localized("/wesele")}>
-      <span className="booking-service-icon">💍</span><strong>{t.wedding}</strong><small>{t.weddingDesc}</small><b>{t.choose}</b>
+      <ServiceIcon kind="wedding"/><strong>{t.wedding}</strong><small>{t.weddingDesc}</small><b>{t.choose}</b>
     </a>
     <a className="booking-service-card" href={localized("/transport")}>
-      <span className="booking-service-icon">🚐</span><strong>{t.other}</strong><small>{t.otherDesc}</small><b>{t.choose}</b>
+      <ServiceIcon kind="transport"/><strong>{t.other}</strong><small>{t.otherDesc}</small><b>{t.choose}</b>
     </a>
    </div>
    <nav className="customer-quick-grid" aria-label={t.shortcuts}>
