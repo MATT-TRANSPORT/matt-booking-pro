@@ -60,7 +60,12 @@ test('airport round trip offers only cash and online payment and keeps route, da
   await expect(page.locator('[value="bank_transfer"]')).toHaveCount(0);
   await page.locator('input[type="radio"][value="online"]').check();
   if(mobile) await page.getByRole('button',{name:t.summary,exact:true}).click();
-  await expect(page.locator('body')).toContainText('800.00');
+  const summary=page.locator(mobile?'.wizard-summary':'.summary');
+  await expect(summary.locator('.booking-price-rule')).toHaveText({pl:'30 km dojazdu z centrum Rybnika i do 10 km objazdu w cenie.',en:'30 km from central Rybnik and up to 10 km detour included.',de:'30 km Anfahrt ab Rybnik-Zentrum und bis zu 10 km Umweg inklusive.',cs:'30 km příjezdu z centra Rybniku a až 10 km objížďky v ceně.'}[lang]);
+  await expect(page.locator('.booking-price-rule')).toHaveCount(1);
+  await expect(summary).toContainText('20.0 km');
+  await expect(summary).toContainText('800.00');
+  if(process.env.MATT_CAPTURE_UI&&lang==='pl')await page.screenshot({path:process.env.MATT_CAPTURE_UI+'/podsumowanie-'+info.project.name+'.png',fullPage:mobile,animations:'disabled'});
   await page.getByRole('button',{name:t.book,exact:true}).click();
   await expect(page.getByRole('heading',{name:t.success,exact:true})).toBeVisible();
   const write=info.writes.find(x=>x.path==='/api/bookings');

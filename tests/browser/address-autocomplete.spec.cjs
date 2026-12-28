@@ -38,6 +38,17 @@ async function airport(page,locale,mobile){
  if(mobile){await page.locator('.wizard-choice-list button').first().click();}
  return page.getByPlaceholder(text[locale].address,{exact:true});
 }
+async function expectRouteReady(page,locale,mobile){
+ await expect(page.locator('.route-status.ok')).toHaveCount(0);
+ if(mobile){
+   await expect(page.locator('.booking-price-rule')).toHaveCount(0);
+   await expect(page.getByRole('button',{name:text[locale].next,exact:true})).toBeEnabled();
+ }else{
+   await expect(page.locator('.summary .booking-price-rule')).toBeVisible();
+   await expect(page.locator('.booking-price-rule')).toHaveCount(1);
+   await expect(page.locator('.summary')).toContainText('20.0 km');
+ }
+}
 test('airport complete address is recognized without selecting suggestions; manual alternatives remain available',async({page,context},info)=>{
  const locale=info.project.metadata.bookingLocale,mobile=info.project.metadata.mobile;
  const f=await fixture(context),input=await airport(page,locale,mobile);
@@ -46,10 +57,9 @@ test('airport complete address is recognized without selecting suggestions; manu
  await expect(page.locator('.matt-address-resolved')).toContainText(text[locale].recognized);
  await expect(input).toHaveValue(exact);
  await expect(page.locator('.matt-address-suggestions')).toHaveCount(0);
- await expect(page.locator('.route-status.ok')).toBeVisible();
- if(mobile)await expect(page.getByRole('button',{name:text[locale].next,exact:true})).toBeEnabled();
+ await expectRouteReady(page,locale,info.project.metadata.mobile);
  expect(f.routeBodies.some(x=>x.address===exact)).toBe(true);
- if(process.env.MATT_CAPTURE_UI&&locale==='pl')await page.screenshot({path:process.env.MATT_CAPTURE_UI+'/adres-'+info.project.name+'.png',fullPage:mobile});
+ if(process.env.MATT_CAPTURE_UI&&locale==='pl')await page.screenshot({path:process.env.MATT_CAPTURE_UI+'/adres-'+info.project.name+'.png',fullPage:mobile,animations:'disabled'});
  // Edit recognized address, including two ambiguous matches of the same display address.
  await input.fill('Radlin Mariacka 10');
  await expect(input).not.toHaveAttribute('data-address-resolved','true');
@@ -61,7 +71,7 @@ test('airport complete address is recognized without selecting suggestions; manu
  await expect(input).toHaveValue(canonical);
  await expect(input).toHaveAttribute('data-address-resolved','true');
  await expect(page.locator('.matt-address-suggestions')).toHaveCount(0);
- await expect(page.locator('.route-status.ok')).toBeVisible();
+ await expectRouteReady(page,locale,info.project.metadata.mobile);
  expect(f.calls.includes(canonical)).toBe(false); // selecting a result must not reopen autocomplete
  expect(f.bookingPosts).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -75,7 +85,7 @@ test('late suggestions never overwrite newer input; manual input is valid withou
  await expect(input).toHaveAttribute('data-address-resolved','true');
  await expect(input).toHaveValue(exact);
  await input.fill('TEST ONLY – manual address');
- await expect(page.locator('.route-status.ok')).toBeVisible();
+ await expectRouteReady(page,locale,info.project.metadata.mobile);
  await expect(input).toHaveValue('TEST ONLY – manual address');
  await expect(input).not.toHaveAttribute('data-address-resolved','true');
  expect(f.bookingPosts).toEqual([]);
@@ -150,7 +160,7 @@ test.describe('touch interaction',()=>{
   await expect(input).toHaveValue(canonical);
   await expect(input).toHaveAttribute('data-address-resolved','true');
   await expect(page.locator('.matt-address-suggestions')).toHaveCount(0);
-  await expect(page.locator('.route-status.ok')).toBeVisible();
+  await expectRouteReady(page,locale,info.project.metadata.mobile);
   expect(f.calls.includes(canonical)).toBe(false);
   expect(f.bookingPosts).toEqual([]);
  });
