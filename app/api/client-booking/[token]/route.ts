@@ -1,3 +1,4 @@
+import { clubQuote } from "@/lib/clubPrice";
 import { bookingDateTime, bookingScheduleChanged, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { bookingHasReturnLeg } from "@/lib/bookingOps";
 import { quotePublicMultiStopRoute } from "@/lib/publicRouteQuote";
@@ -195,12 +196,13 @@ export async function PATCH(
         baseAddress:PUBLIC_BOOKING_BASE_ADDRESS, pickupAddress,airportAddress:airportPricing.route_address,
         serviceType:booking.service_type,outboundStops:stops.outbound,inboundStops:stops.inbound
       });
-      const snapshot=updatedRoute ? { ...publicRouteSnapshot(booking.service_type,updatedRoute), billable_km:updatedRoute.billableKm,
+      const snapshot=updatedRoute ? { clubModel:saved?.clubModel, ...publicRouteSnapshot(booking.service_type,updatedRoute), billable_km:updatedRoute.billableKm,
         pickup_billable_km:updatedRoute.pickupBillableKm, stop_billable_km:updatedRoute.stopBillableKm, free_pickup_km:30 } : saved;
-      const q=calculateQuote({serviceType:booking.service_type,airport,vehicleType,distanceKm:0,invoiceRequired,
+      const rawQuote=calculateQuote({serviceType:booking.service_type,airport,vehicleType,distanceKm:0,invoiceRequired,
         pickupBillableKm:Number(snapshot.pickup_billable_km ?? 0),
         additionalStopCount:stops.outbound.length+stops.inbound.length,additionalStopExtraKm:Number(snapshot.stop_billable_km ?? snapshot.route_detour_km),
         priceRow:{car:airportPricing.car_price,bus:airportPricing.bus_price}});
+      const q=clubQuote(rawQuote,saved?.clubModel==="discount");
       total=q.totalPrice;priceChanged=Math.round(total*100)!==Math.round(Number(booking.total_price)*100);
       pricingUpdate={pricing_snapshot:snapshot,base_price:q.basePrice,extra_price:q.extraPrice,
         additional_stop_fee:q.additionalStopFee,additional_stop_extra_price:q.additionalStopExtraPrice,

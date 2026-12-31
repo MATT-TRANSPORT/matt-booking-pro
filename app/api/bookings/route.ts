@@ -1,3 +1,5 @@
+import { clubQuote } from "@/lib/clubPrice";
+import { activeClub } from "@/lib/clubLookup";
 import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
 import { customerText } from "@/lib/customerCopy";
@@ -179,7 +181,7 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "Nie udało się wycenić trasy." }, { status: 400 });
     }
-  const quote = calculateQuote({
+  const rawQuote = calculateQuote({
     serviceType: body.serviceType,
     airport: body.airport,
     vehicleType: body.vehicleType,
@@ -197,6 +199,8 @@ export async function POST(req: NextRequest) {
     }
   });
 
+  const clubModel = await activeClub(body.tracking?.referralCode);
+  const quote = clubQuote(rawQuote,clubModel === "discount");
   if (body.expectedTotal != null && Math.round(Number(body.expectedTotal)*100)!==Math.round(quote.totalPrice*100)) return json({error:t("Cena trasy uległa zmianie. Odśwież wycenę.")},{status:409});
 
   const airport = {
@@ -263,7 +267,7 @@ export async function POST(req: NextRequest) {
       customer_notification_channel: notificationChannel,
       customer_notification_opt_in_at: notificationChannel === "email" ? null : new Date().toISOString(),
       customer_notification_opt_out_at: null,
-      pricing_snapshot: { ...publicRouteSnapshot(body.serviceType,multiStopRoute), free_pickup_km: multiStopRoute.freePickupKm, billable_km: multiStopRoute.billableKm, pickup_billable_km: multiStopRoute.pickupBillableKm, stop_billable_km: multiStopRoute.stopBillableKm },
+      pricing_snapshot: { ...(clubModel ? {clubModel} : {}), ...publicRouteSnapshot(body.serviceType,multiStopRoute), free_pickup_km: multiStopRoute.freePickupKm, billable_km: multiStopRoute.billableKm, pickup_billable_km: multiStopRoute.pickupBillableKm, stop_billable_km: multiStopRoute.stopBillableKm },
       notes: body.notes || null
     })
     .select("*")
