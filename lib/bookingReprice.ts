@@ -1,3 +1,4 @@
+import { clubQuote } from "@/lib/clubPrice";
 import { calculateCompanyQuote, bookingPricingFields } from "@/lib/companyPricing";
 import { quotePublicMultiStopRoute } from "@/lib/publicRouteQuote";
 import { publicRouteSnapshot } from "@/lib/multiStopRoutes";
@@ -32,18 +33,19 @@ export async function repriceBooking(admin: any, b: any) {
     airportAddress: airport.route_address, serviceType: b.service_type,
     outboundStops: routeStops.outbound, inboundStops: routeStops.inbound
   });
-  const quote = calculateQuote({
+  const rawQuote = calculateQuote({
     serviceType: b.service_type, airport: b.airport_key, vehicleType: b.vehicle_type,
     distanceKm: route.distanceKm, pickupBillableKm: route.pickupBillableKm,
     invoiceRequired: Boolean(b.invoice_required), additionalStopCount: route.chargedStopVisits,
     additionalStopExtraKm: route.stopBillableKm,
     priceRow: { car: airport.car_price, bus: airport.bus_price }
   });
+  const quote = clubQuote(rawQuote,b.pricing_snapshot?.clubModel==="discount");
   return {
     distance_km: route.distanceKm, base_price: quote.basePrice, extra_price: quote.extraPrice,
     additional_stop_fee: quote.additionalStopFee, additional_stop_extra_price: quote.additionalStopExtraPrice,
     vat_price: quote.vatPrice, total_price: quote.totalPrice,
-    pricing_snapshot: { ...publicRouteSnapshot(b.service_type, route), free_pickup_km: 30,
+    pricing_snapshot: { clubModel:b.pricing_snapshot?.clubModel, ...publicRouteSnapshot(b.service_type, route), free_pickup_km: 30,
       billable_km: route.billableKm, pickup_billable_km: route.pickupBillableKm, stop_billable_km: route.stopBillableKm }
   };
 }

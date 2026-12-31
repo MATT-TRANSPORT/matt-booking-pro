@@ -13,6 +13,7 @@ export default function PanelNav() {
         <a href="/panel/kierowcy">Kierowcy</a>
         <a href="/panel/pojazdy">Pojazdy</a>
         <a href="/panel/raporty">Raporty</a>
+        <a href="/panel/partnerzy">MATT Partner Club</a>
         <a href="/panel/growth">Growth</a>
         <a href="/kierowca">Panel kierowcy</a>
       </div>

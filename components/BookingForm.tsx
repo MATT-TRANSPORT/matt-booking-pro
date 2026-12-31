@@ -8,6 +8,7 @@ import { customerText } from "@/lib/customerCopy";
 import { useCustomerLocale } from "@/lib/useCustomerLocale";
 import CustomerPushControls from "@/components/CustomerPushControls";
 
+import { clubPrice } from "@/lib/clubPrice";
 import { useEffect, useMemo, useState } from "react";
 import { useAirportPricing } from "@/lib/useAirportPricing";
 import { clearGrowthTracking, growthFunnelSessionId, readGrowthTracking, resetGrowthFunnelSession, trackGrowthFunnelEvent } from "@/lib/growthTracking";
@@ -167,8 +168,20 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
 
   const standardAirport = airport!=="other";
   const item = standardAirport ? airports[airport] : null;
+  const [partnerDiscount,setPartnerDiscount] = useState(false);
+  useEffect(() => {
+    const code = new URLSearchParams(location.search).get("ref") || readGrowthTracking()?.referralCode;
+    if (!code) return;
+    const controller = new AbortController();
+    fetch("/api/partner?ref="+encodeURIComponent(code),{signal:controller.signal})
+      .then(response => response.ok ? response.json() : null)
+      .then(data => setPartnerDiscount(data?.discount === true))
+      .catch(() => setPartnerDiscount(false));
+    return () => controller.abort();
+  },[]);
+  const discountLabel = {pl:"Rabat partnerski",en:"Partner discount",cs:"Partnerská sleva",de:"Partnerrabatt"}[locale];
   const quote = useMemo(()=>{
-    if(!item) return {base:0,extra:0,stopFee:0,stopExtraKm:0,stopExtra:0,vat:0,total:0};
+    if(!item) return {base:0,extra:0,stopFee:0,stopExtraKm:0,stopExtra:0,vat:0,total:0,discount:0};
     const m=serviceType==="roundtrip"?2:1;
     const base=item[vehicle]*m;
     const extra=routeReady?Number(additionalStopQuote?.pickupExtraPrice||0):0;
@@ -177,8 +190,8 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     const stopExtra=Number(additionalStopQuote?.stopDetourPrice||0);
     const subtotal=base+extra+stopFee+stopExtra;
     const vat=invoice?subtotal*0.08:0;
-    return {base,extra,stopFee,stopExtraKm,stopExtra,vat,total:subtotal+vat};
-  },[item,serviceType,vehicle,distanceKm,routeReady,invoice,additionalStopEnabled,additionalStopQuote,multiStopActive]);
+    return {base,extra,stopFee,stopExtraKm,stopExtra,...clubPrice(subtotal+vat,vat,partnerDiscount)};
+  },[partnerDiscount,item,serviceType,vehicle,distanceKm,routeReady,invoice,additionalStopEnabled,additionalStopQuote,multiStopActive]);
 
   const airportLabel = airport==="other" ? (otherAirport||t("Inne lotnisko")) : (airports[airport]?.label || t("Lotnisko"));
   const outboundText = (serviceType==="from_airport" ? [airportLabel,...routeStopsOut,address] : [address,...routeStopsOut,airportLabel]).filter(Boolean).join(" → ");
@@ -299,6 +312,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
     });
     setSuccess(d); setSaving(false);
     clearGrowthTracking();
+    setPartnerDiscount(false);
     resetGrowthFunnelSession();
     window.scrollTo({top:0,behavior:"smooth"});
     } catch {
@@ -468,7 +482,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
           {quote.stopFee>0&&<div><span>{t("Opłata za przystanek")}</span><strong>{quote.stopFee.toFixed(2)} zł</strong></div>}
           {quote.stopExtraKm>0&&<div><span>{t("Objazd poza trasą")}</span><strong>{quote.stopExtraKm.toFixed(1)} km · {quote.stopExtra.toFixed(2)} zł</strong></div>}
           <div><span>{t("Płatność")}</span><strong>{paymentMethodText}</strong></div>
-          <div className="total"><span>{t("Razem")}</span><strong>{quote.total.toFixed(2)} zł</strong></div>
+          <div className="total"><span>{t("Razem")}{quote.discount>0 && <small style={{display:"block"}}>{discountLabel} 4% (−{quote.discount.toFixed(2)} zł)</small>}</span><strong>{quote.total.toFixed(2)} zł</strong></div>
         </div>
         {message&&<div className="booking-error">{message}</div>}
         <div className="wizard-final-actions"><button className="btn secondary" onClick={()=>go(5)}>{t("WSTECZ")}</button><button className="btn" disabled={saving||routeBusy} onClick={submit}>{saving?t("ZAPISYWANIE..."):routeBusy?t("OBLICZANIE TRASY..."):t("ZAREZERWUJ")}</button></div>
@@ -552,7 +566,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
         {quote.stopExtraKm>0&&<div className="row"><span>{t("Objazd poza trasą")}</span><strong>{quote.stopExtraKm.toFixed(1)} km · {quote.stopExtra.toFixed(2)} zł</strong></div>}
         <div className="row"><span>{t("VAT")}</span><strong>{quote.vat.toFixed(2)} zł</strong></div>
         <div className="row"><span>{t("Płatność")}</span><strong>{paymentMethodText}</strong></div>
-        <div className="row total"><span>{t("Razem")}</span><strong>{quote.total.toFixed(2)} zł</strong></div>
+        <div className="row total"><span>{t("Razem")}{quote.discount>0 && <small style={{display:"block"}}>{discountLabel} 4% (−{quote.discount.toFixed(2)} zł)</small>}</span><strong>{quote.total.toFixed(2)} zł</strong></div>
         <button className="btn" style={{width:"100%",marginTop:16}} disabled={saving||routeBusy} onClick={submit}>{saving?t("ZAPISYWANIE..."):routeBusy?t("OBLICZANIE TRASY..."):t("ZAREZERWUJ")}</button>
       </>}
       {message&&<div className="booking-error">{message}</div>}
