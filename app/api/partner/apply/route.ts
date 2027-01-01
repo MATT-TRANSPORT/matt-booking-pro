@@ -1,3 +1,4 @@
+import {clubNote} from "@/lib/clubMail";
 import {createHmac, randomInt, randomUUID} from "node:crypto";
 import {createAdminClient} from "@/lib/supabase/admin";
 import {sendMattEmail} from "@/lib/email";
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
     if(error) return retry();
     if(!data) return reply(429,"Sprawdź poprzednią wiadomość. Jeśli zgłoszenie już istnieje, skontaktuj się z nami. Kolejna próba po 90 sekundach.");
     const sent=await sendMattEmail({to:email,subject:"Kod potwierdzający zgłoszenie do MATT Partner Club",
+      html:clubNote("Potwierdź zgłoszenie","Twój kod weryfikacyjny: "+pin+"\n\nWpisz go w formularzu w ciągu 15 minut. Jeśli nie zgłaszasz firmy, pomiń tę wiadomość.",false),
       text:"Twój kod: "+pin+"\nWpisz go w formularzu w ciągu 15 minut. Jeśli nie zgłaszasz firmy, pomiń tę wiadomość.",
       idempotencyKey:"club-pin-"+ref});
     if(!sent.sent) {
