@@ -1,6 +1,7 @@
 import {panelClient} from "@/lib/panel";
 import {redirect} from "next/navigation";
-import {sendMattEmail} from "@/lib/email";
+import {invitation} from "@/lib/clubMail";
+import {prepareMattEmail,sendPreparedMattEmail} from "@/lib/email";
 import PanelNav from "@/components/PanelNav";
 import {revalidatePath} from "next/cache";
 import {conversion,type Activity} from "@/lib/clubActivity";
@@ -47,15 +48,11 @@ const notices: Record<string,string>={
 };
 
 type DB=Awaited<ReturnType<typeof admin>>;
-async function welcome(db:DB,p:{code:string,email:string,model:string,access_key:string},key:string){
-  const terms=p.model==="discount"?"4% rabatu dla klienta":"4% prowizji netto przez 60 dni, potem 2–5%";
-  const result=await sendMattEmail({to:p.email,subject:"Witamy w MATT Partner Club",
-    text:["Twoje konto jest aktywne. Wybrany wariant: "+terms+".",
-      "Link dla klientów: https://booking.matt-transport.pl/?ref="+p.code,
-      "Panel i kod QR: https://booking.matt-transport.pl/partner",
-      "Prywatny klucz do panelu (zachowaj dla siebie): "+p.access_key,
-      "Zasady: https://matt-transport.pl/partner/"].join("\n\n"),
-    idempotencyKey:key});
+async function welcome(db:DB,p:{code:string,email:string,model:string,access_key:string,started:string},key:string){
+  const {qr,...body}=await invitation(p);
+  const mail=prepareMattEmail({...body,to:p.email});
+  mail.attachments=[{filename:p.code+".png",content:qr,content_id:"matt-qr",content_type:"image/png"}];
+  const result=await sendPreparedMattEmail(mail,key);
 
   const saved=await db.from("club_partners").update({welcome_id:result.id??null,welcome_at:new Date().toISOString(),welcome_status:result.sent?"accepted":"error"}).eq("code",p.code);
   if(saved.error && result.sent) redirect("/panel/partnerzy?result=unsaved");
@@ -109,7 +106,7 @@ async function review(form:FormData) {
   const {data:app}=await db.from("club_applications").select("code,email").eq("id",id)
     .eq("state","approved").is("notified",null).maybeSingle();
   if(!app) finish("closed");
-  const {data:p}=await db.from("club_partners").select("code,email,model,access_key")
+  const {data:p}=await db.from("club_partners").select("code,email,model,access_key,started")
     .eq("code",app.code).eq("email",app.email).eq("active",true).maybeSingle();
   if(!p) finish("mail");
   const result=await welcome(db,p,"club-welcome-"+id);
