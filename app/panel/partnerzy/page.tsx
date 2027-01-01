@@ -18,14 +18,20 @@ async function save(form:FormData) {
   const db=await admin();
   const code=String(form.get("code")).trim().toUpperCase();
   const action=form.get("action");
-  if (action==="add") {
+  if (action==="add" || action==="invite") {
     const name=String(form.get("name")).trim();
     const email=String(form.get("email")).trim();
     const model=String(form.get("model"));
     if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) throw new Error("Sprawdź adres");
-    const {error}=await db.from("club_partners").insert({code,name,email,model});
+    const {data:partner,error}=await db.from("club_partners").insert({code,name,email,model}).select("code,email,model,access_key,started").single();
     if (error) throw new Error("Sprawdź dane i unikalność kodu");
+    const status=action==="invite"
+      ? (await welcome(db,partner,"club-manual-"+code+"-first")).sent?"approved":"mail"
+      : "created";
+    revalidatePath("/panel/partnerzy");
+    redirect("/panel/partnerzy?result="+status);
   } else {
+    if(action!=="pause" && action!=="resume" && action!=="reset") throw new Error("Nieznana operacja");
     const change=action==="reset" ? {access_key:crypto.randomUUID()} : {active:action==="resume"};
     const {error}=await db.from("club_partners").update(change).eq("code",code);
     if (error) throw new Error("Nie zapisano zmian");
@@ -37,6 +43,7 @@ const notices: Record<string,string>={
   unsaved:"Resend przyjął wiadomość, ale nie zapisano statusu. Przed ponowieniem sprawdź Resend.",
   status:"Zaktualizowano status wiadomości.",
   lookup:"Brak odczytu statusu. Sprawdź wiadomość w Resend i uprawnienia klucza API.",
+  created:"Partner aktywny. Kod QR jest gotowy. Zaproszenie nie zostało wysłane.",
   approved:"Partner aktywny. Wiadomość przekazana do wysyłki.",
   mail:"Partner aktywny. Ponów wysyłkę danych poniżej.",
   taken:"Ten kod jest zajęty. Wpisz inny kod.",
@@ -167,7 +174,9 @@ export default async function Club({searchParams}:{searchParams:Promise<{result?
       <label>Kod z bazy <input name="code" required pattern="[A-Z0-9][A-Z0-9_\-]{5,39}" placeholder="MT27-001"/></label>
       <label>E-mail <input type="email" name="email" required/></label>
       <label>Model <select name="model"><option value="commission">Prowizja 2–5%, na start 4%</option><option value="discount">Rabat dla klienta 4%</option></select></label>
-      <button className="btn" name="action" value="add">Aktywuj i utwórz QR bez wysyłki</button>
+      <small>Sprawdź adres e-mail. Zaproszenie zawiera prywatny klucz do panelu partnera.</small>
+      <button className="btn" type="submit" name="action" value="invite">Aktywuj i wyślij zaproszenie</button>
+      <button type="submit" name="action" value="add">Aktywuj bez wysyłki</button>
     </form></section>
     {await Promise.all(data.map(async p=>{
       const url="https://booking.matt-transport.pl/?ref="+p.code;
