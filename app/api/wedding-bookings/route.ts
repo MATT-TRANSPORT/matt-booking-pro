@@ -59,7 +59,7 @@ export async function POST(req:NextRequest){
       to:b.email,
       locale,
       subject:`${copy.subject} ${data.booking_number}`,
-      html:`<div style="font-family:Arial;background:#0b0e13;color:white;padding:28px"><div style="max-width:650px;margin:auto;background:#151923;padding:28px;border-radius:16px">
+      html:`<!--matt:wedding--><div style="font-family:Arial;background:#0b0e13;color:white;padding:28px"><div style="max-width:650px;margin:auto;background:#151923;padding:28px;border-radius:16px">
       <h2 style="color:#f1d28b">MATT TRANSPORT 💍</h2><h1>${esc(copy.title)}</h1>
       <p>${esc(copy.intro)}</p>
       <p><strong>${esc(data.start_date)} ${esc(data.start_time)}</strong><br>${esc(data.restaurant_name)}<br>${esc(data.restaurant_address)}</p>
@@ -68,7 +68,7 @@ export async function POST(req:NextRequest){
     sendMattEmail({
       to:"kontakt@matt-transport.pl",
       subject:`💍 NOWE WESELE ${data.booking_number}`,
-      html:`<div style="font-family:Arial;background:#0b0e13;color:white;padding:28px"><div style="max-width:650px;margin:auto;background:#151923;padding:28px;border-radius:16px">
+      html:`<!--matt:wedding--><div style="font-family:Arial;background:#0b0e13;color:white;padding:28px"><div style="max-width:650px;margin:auto;background:#151923;padding:28px;border-radius:16px">
       <h2 style="color:#f1d28b">MATT TRANSPORT 💍</h2><h1>Nowe zapytanie weselne</h1>
       <p><strong>${data.customer_name}</strong> · ${data.phone} · ${data.email}</p>
       <p>${data.start_date} ${data.start_time}<br>${data.restaurant_name}<br>${data.restaurant_address}<br>Samochody: ${data.vehicles_count}</p>

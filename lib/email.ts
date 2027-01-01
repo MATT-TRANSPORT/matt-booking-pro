@@ -1,3 +1,4 @@
+import {premiumMail,attachPass} from "@/lib/premiumMail";
 import { isTestEnvironment } from "@/lib/testEnvironment";
 import { emailTrustNotice } from "@/lib/emailTrustNotice";
 export type MailResult = { sent: boolean; skipped: boolean; retryable?: boolean; id?: string | null; error?: string };
@@ -113,9 +114,9 @@ export function prepareMattEmail(payload: MailPayload): Record<string, unknown> 
   const inferredLocale = payload.html?.match(/\blang=["'](pl|en|de|cs)["']/i)?.[1];
   const notice = emailTrustNotice(payload.locale ?? inferredLocale);
 
-  if (payload.html) {
-    messageBody.html = payload.html + notice.html;
-  }
+  messageBody.html = payload.html?.includes("<!--matt:club-frame-->")
+    ? payload.html + notice.html
+    : premiumMail(payload.subject,payload.html??"",payload.text??"",notice.html,payload.locale??inferredLocale);
 
   if (payload.text) {
     messageBody.text = payload.text + notice.text;
@@ -141,6 +142,10 @@ export async function sendPreparedMattEmail(body: Record<string, unknown>, idemp
 
 export async function sendMattEmail(payload: MailPayload): Promise<MailResult> {
   if (isTestEnvironment()) return { sent: false, skipped: true, error: "Test environment: email delivery disabled" };
-  try { return await sendPreparedMattEmail(prepareMattEmail(payload), payload.idempotencyKey); }
+  try {
+    const mail=prepareMattEmail(payload);
+    await attachPass(mail);
+    return await sendPreparedMattEmail(mail,payload.idempotencyKey);
+  }
   catch (error) { return { sent: false, skipped: true, error: error instanceof Error ? error.message : "Błąd przygotowania e-mail." }; }
 }
