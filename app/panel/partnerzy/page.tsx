@@ -1,4 +1,6 @@
 import {panelClient} from "@/lib/panel";
+import {redirect} from "next/navigation";
+import {sendMattEmail} from "@/lib/email";
 import PanelNav from "@/components/PanelNav";
 import {revalidatePath} from "next/cache";
 import QRCode from "qrcode";
@@ -29,14 +31,83 @@ async function save(form:FormData) {
   revalidatePath("/panel/partnerzy");
 }
 
-export default async function Club() {
+const notices: Record<string,string>={
+  approved:"Partner aktywny. Wiadomość przekazana do wysyłki.",
+  mail:"Partner aktywny. Ponów wysyłkę danych poniżej.",
+  taken:"Ten kod jest zajęty. Wpisz inny kod.",
+  duplicate:"Ten e-mail jest już w bazie partnerów.",
+  closed:"Zgłoszenie zostało już obsłużone.",
+  declined:"Odrzucono zgłoszenie.",
+  invalid:"Kod wymaga 6–40 znaków A–Z, cyfr, myślników lub podkreśleń.",
+  error:"Nie udało się wykonać operacji. Sprawdź listę i ponów próbę."
+};
+
+async function review(form:FormData) {
+  "use server";
+  const db=await admin();
+  const id=String(form.get("id"));
+  const action=form.get("decision");
+  function finish(state:string):never {
+    revalidatePath("/panel/partnerzy");
+    redirect("/panel/partnerzy?result="+state);
+  }
+  if(action==="decline") {
+    const {data,error}=await db.from("club_applications").update({state:"declined"})
+      .eq("id",id).eq("state","pending").select("id");
+    finish(error?"error":data?.length?"declined":"closed");
+  }
+  if(action==="approve") {
+    const code=String(form.get("partnerCode")).trim().toUpperCase();
+    if(!/^[A-Z0-9][A-Z0-9_-]{5,39}$/.test(code)) finish("invalid");
+    const {data,error}=await db.rpc("club_approve",{p_id:id,p_code:code});
+    if(error) finish("error");
+    if(data!=="approved") finish(data);
+  } else if(action!=="retry") finish("invalid");
+  const {data:app}=await db.from("club_applications").select("code,email").eq("id",id)
+    .eq("state","approved").is("notified",null).maybeSingle();
+  if(!app) finish("closed");
+  const {data:p}=await db.from("club_partners").select("code,email,model,access_key")
+    .eq("code",app.code).eq("email",app.email).eq("active",true).maybeSingle();
+  if(!p) finish("mail");
+  const terms=p.model==="discount"?"4% rabatu dla klienta":"4% prowizji netto przez 60 dni, potem 2–5%";
+  const result=await sendMattEmail({to:p.email,subject:"Witamy w MATT Partner Club",
+    text:["Twoje konto jest aktywne. Wybrany wariant: "+terms+".",
+      "Link dla klientów: https://booking.matt-transport.pl/?ref="+p.code,
+      "Panel i kod QR: https://booking.matt-transport.pl/partner",
+      "Prywatny klucz do panelu (zachowaj dla siebie): "+p.access_key,
+      "Zasady: https://matt-transport.pl/partner/"].join("\n\n"),
+    idempotencyKey:"club-welcome-"+id});
+  if(!result.sent) finish("mail");
+  const saved=await db.from("club_applications").update({notified:new Date().toISOString()}).eq("id",id);
+  finish(saved.error?"mail":"approved");
+}
+
+export default async function Club({searchParams}:{searchParams:Promise<{result?:string}>}) {
   const {s,profile}=await panelClient();
   if (profile.role!=="admin") return <p>Panel dostępny dla administratora.</p>;
   const {data,error}=await s.from("club_partners").select("*").order("name");
   if(error) throw new Error("Nie można pobrać partnerów");
   const totals=await s.from("club_totals").select("*").order("month",{ascending:false});
   if(totals.error) throw new Error("Błąd raportu");
+  const queue=await s.from("club_applications").select("id,company,email,phone,model,verified,state,code")
+    .in("state",["pending","approved"]).is("notified",null).order("verified");
+  const message=(await searchParams).result;
   return <main className="container"><PanelNav/><h1>MATT Partner Club</h1>
+    {message && Object.prototype.hasOwnProperty.call(notices,message) && <p role="status">{notices[message]}</p>}
+    <section className="card"><h2>Zgłoszenia ze strony ({queue.data?.length??0})</h2>
+      {queue.error ? <p>Błąd pobierania zgłoszeń.</p> : !queue.data.length && <p>Brak zgłoszeń do obsłużenia.</p>}
+      {queue.data?.map(a=><form action={review} key={a.id} style={{paddingBlock:20,borderTop:"1px solid #9996",overflowWrap:"anywhere"}}>
+        <input type="hidden" name="id" value={a.id}/>
+        <h3>{a.company}</h3>
+        <p>{a.email} · {a.phone||"bez telefonu"} · {a.model==="commission"?"Prowizja":"Rabat dla klienta"} · e-mail potwierdzony {new Date(a.verified).toLocaleDateString("pl-PL")}</p>
+        {a.state==="pending" ? <>
+          <label>Kod partnera <input name="partnerCode" maxLength={40} defaultValue={"MT-"+a.id.slice(0,8).toUpperCase()}/></label>
+          <p>Akceptacja aktywuje konto i wysyła link oraz prywatny klucz na potwierdzony adres.</p>
+          <button className="btn" name="decision" value="approve">Zatwierdź i wyślij</button>{" "}
+          <button className="btn secondary" name="decision" value="decline">Odrzuć</button>
+        </> : <button className="btn" name="decision" value="retry">Ponów wysyłkę · {a.code}</button>}
+      </form>)}
+    </section>
     <section className="card"><h2>Aktywuj partnera</h2>
     <p>Od dziś biegnie 60 dni. Wpisz uzgodniony model oraz zweryfikowany adres do raportów. Prywatny klucz przekaż wyłącznie partnerowi.</p>
     <form action={save} style={{display:"grid",gap:12}}>
