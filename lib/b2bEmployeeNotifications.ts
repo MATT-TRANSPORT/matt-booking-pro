@@ -37,7 +37,7 @@ function employeeEmail(kind:"confirmed"|"assigned",b:any) {
   const locale=resolveCustomerLocale(b.customer_locale);
   const primary=renderEmployeeEmail(kind,b,locale);
   const english=locale==="en"?"":`<div style="margin:24px 0;border-top:2px solid #d5ae5d;padding-top:18px"><p style="color:#d5ae5d;font-weight:700">ENGLISH VERSION</p>${renderEmployeeEmail(kind,b,"en")}</div>`;
-  return {locale,subject:`MATT TRANSPORT · ${copy[locale][kind]} · ${b.booking_number}`,html:primary+english};
+  return {locale,subject:`MATT TRANSPORT · ${copy[locale][kind]} · ${b.booking_number}`,html:"<!--matt:city-->"+(kind==="confirmed"?"<!--matt:pass-->":"")+primary+english};
 }
 export function b2bEmployeeConfirmedEmail(b:any) { return employeeEmail("confirmed",b); }
 export function b2bEmployeeAssignedEmail(b:any) { return employeeEmail("assigned",b); }

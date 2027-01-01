@@ -1,3 +1,4 @@
+import {travelCard} from "@/lib/travelCard";
 import { companyCanPayOnline } from "@/lib/companyPaymentMethod";
 import { companyPaymentMethodLabel } from "@/lib/companyPaymentMethod";
 import { visiblePaymentUrl } from "@/lib/payment";
@@ -89,26 +90,8 @@ function routeText(b: BookingMail) {
   return bookingRouteText(b);
 }
 
-function shell(title: string, content: string) {
-  return `
-  <div style="margin:0;padding:24px 10px;background:#0b0e13;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#f7f7f7">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:680px;margin:0 auto;border-collapse:separate;border-spacing:0;background:#151923;border:1px solid #343b49;border-radius:22px;overflow:hidden">
-      <tr><td style="padding:29px 26px;background:#10141b;border-bottom:3px solid #d5ae5d">
-        <div style="font-size:23px;font-weight:800;letter-spacing:1px;color:#f1d28b">MATT TRANSPORT</div>
-        <div style="margin-top:7px;font-size:13px;line-height:1.5;color:#aab1bc">Transport zawsze na czas</div>
-      </td></tr>
-      <tr><td style="padding:28px 24px">
-        <h1 style="margin:0 0 19px;font-size:30px;font-weight:800;line-height:1.23;letter-spacing:-.4px;color:#fff">${title}</h1>
-        ${content}
-      </td></tr>
-      <tr><td style="padding:22px 24px;background:#10141b;border-top:1px solid #343b49;color:#aab1bc;font-size:13px;line-height:1.9">
-        <strong style="color:#f1d28b;font-size:14px">MATT TRANSPORT</strong><br>
-        Telefon: <a style="color:#f1d28b;text-decoration:none" href="tel:+48691242691">+48 691 242 691</a><br>
-        <a style="color:#f1d28b" href="mailto:kontakt@matt-transport.pl">kontakt@matt-transport.pl</a><br>
-        <a style="color:#f1d28b" href="https://matt-transport.pl">matt-transport.pl</a>
-      </td></tr>
-    </table>
-  </div>`;
+function shell(title:string,content:string){
+ return '<h1>'+title+'</h1>'+content;
 }
 
 function mailRow(label: string, value: string, emphasize = false) {
@@ -185,14 +168,14 @@ function details(b: BookingMail, forAdmin = false) {
   const vehicle = b.vehicle_type === "bus" ? "Bus do 8 pasażerów" : "Samochód osobowy";
   const number = forAdmin ? bookingNumberForAdmin(b) : bookingNumberForCustomer(b);
   return `
+    ${travelCard(routeText(b),b,"pl")}
     <div style="margin:20px 0;background:#10141b;border:1px solid #343b49;border-radius:17px;overflow:hidden">
       <div style="padding:15px 14px;background:#1c222d;color:#f1d28b;font-weight:800;font-size:15px">SZCZEGÓŁY REZERWACJI</div>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;table-layout:fixed">
         ${mailRow("Numer rezerwacji",number,true)}
-        ${mailRow("Trasa",esc(routeText(b)))}
-        ${mailRow(b.service_type === "from_airport" ? "Przylot" : "Wylot",esc(b.travel_date)+" · "+esc(b.travel_time))}
+
         ${b.service_type === "roundtrip" && b.return_date ? mailRow("Przylot powrotny",esc(b.return_date)+" · "+esc(b.return_time || "—")) : ""}
-        ${mailRow("Pasażerowie",esc(b.passengers))}
+
         ${mailRow("Pojazd",esc(vehicle))}
         ${mailRow("Lot",esc(b.flight_number || "—"))}
         ${b.company_id
@@ -209,7 +192,7 @@ function details(b: BookingMail, forAdmin = false) {
 export function receivedEmail(b: BookingMail) {
   return {
     subject: `Przyjęliśmy rezerwację ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Rezerwacja została przyjęta",
       `<p style="color:#aab1bc;line-height:1.7">
         Dzień dobry ${esc(b.customer_name)}, dziękujemy za złożenie rezerwacji.
@@ -228,12 +211,13 @@ export function confirmedEmail(b: BookingMail) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("confirmed", b);
   return {
     subject: `Rezerwacja ${b.booking_number} została potwierdzona`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Rezerwacja potwierdzona",
-      `<p style="color:#aab1bc;line-height:1.7">
+      `<!--matt:pass--><p style="color:#aab1bc;line-height:1.7">
         Twoja rezerwacja została potwierdzona przez MATT TRANSPORT.
       </p>
       ${details(b)}
+      ${clientUrl(b)?`<!--matt:qr:${encodeURIComponent(clientUrl(b)!)}-->`:""}
       <div style="margin-top:18px;padding:16px;border-radius:12px;background:#1b3a2a;color:#c2efd2">
         Kurs został przyjęty do realizacji.
       </div>
@@ -281,7 +265,7 @@ export function assignedEmail(b: BookingMail) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("assigned", b, {guideHtml:travelGuideHtml(b.service_type,b.customer_locale, !b.destination_address && b.booking_source !== "public_general")});
   return {
     subject: `Kierowca został przydzielony – ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Twój kierowca jest gotowy",
       `<p style="color:#aab1bc;line-height:1.65">Przydzieliliśmy obsadę do Twojego transferu.</p>
       ${assignedSummary(b)}
@@ -298,7 +282,7 @@ export function completedEmail(b: BookingMail) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("completed", b);
   return {
     subject: `Dziękujemy za przejazd – ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Dziękujemy za podróż z MATT TRANSPORT",
       `<p style="color:#aab1bc;line-height:1.7">
         Kurs ${esc(b.booking_number)} został zakończony. Dziękujemy za zaufanie
@@ -322,7 +306,7 @@ export function cancelledEmail(b: BookingMail) {
 
   return {
     subject: `Rezerwacja ${b.booking_number} została anulowana`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Rezerwacja anulowana",
       `<p style="color:#aab1bc;line-height:1.7">
         Potwierdzamy anulowanie rezerwacji ${esc(b.booking_number)}.
@@ -344,7 +328,7 @@ export function paymentReceivedEmail(b: BookingMail) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("paymentReceived", b);
   return {
     subject: `Płatność zaksięgowana – ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Płatność została zaksięgowana",
       `<p style="color:#aab1bc;line-height:1.7">
         Dziękujemy. Otrzymaliśmy płatność za rezerwację.
@@ -362,7 +346,7 @@ export function paymentRefundedEmail(b: BookingMail) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("paymentRefunded", b);
   return {
     subject: `Zwrot płatności – ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Zwrot płatności",
       `<p style="color:#aab1bc;line-height:1.7">
         W systemie zarejestrowaliśmy zwrot płatności dla tej rezerwacji.
@@ -409,7 +393,7 @@ export function adminNewBookingEmail(b: BookingMail, customerEmail: string, cust
   return {
     subject: `NOWA REZERWACJA ${b.booking_number}`,
     text,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Nowa rezerwacja w MATT Booking PRO",
       `${details(b, true)}
       <div style="margin-top:18px;background:#10141b;border:1px solid #343b49;border-radius:14px;padding:18px;line-height:1.8">
@@ -426,7 +410,7 @@ export function reviewRequestEmail(b: BookingMail, reviewUrl: string) {
   if (resolveCustomerLocale(b.customer_locale) !== "pl") return localizedStatusEmail("review", b, {reviewUrl});
   return {
     subject: `Jak minęła podróż? – ${b.booking_number}`,
-    html: shell(
+    html: (b.service_type?.startsWith("point_to_point")?"<!--matt:van-->":"")+(b.company_id?"<!--matt:city-->":"")+shell(
       "Dziękujemy za podróż z MATT TRANSPORT",
       `<p style="color:#aab1bc;line-height:1.7">
         Dziękujemy za skorzystanie z MATT TRANSPORT. Mamy nadzieję, że przejazd
