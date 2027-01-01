@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {createAdminClient} from "@/lib/supabase/admin";
@@ -24,11 +25,13 @@ export default async function Portal() {
     <button className="btn">Zobacz rozliczenia</button>
     {key && <p>Sprawdź klucz lub skontaktuj się z MATT Transport.</p>}
   </form></main>;
+  const qr=await QRCode.toDataURL("https://booking.matt-transport.pl/?ref="+partner.code,{width:640});
   const {data,error}=await db.from("club_totals").select("*").eq("code",partner.code).order("month",{ascending:false});
   if(error) throw new Error("Błąd raportu");
   return <main className="container"><h1>{partner.name}</h1>
     <section className="card"><h2>Twój link do przekazania klientom</h2>
       <p>https://booking.matt-transport.pl/?ref={partner.code}</p>
+      <a href={qr} download={partner.code+".png"}>Pobierz kod QR dla klientów</a>
       <p>Od {partner.started} · {partner.model==="commission"?"4% przez 60 dni, potem 2–5% netto według liczby rezerwacji":"4% rabatu dla klienta"}</p>
     </section>
     <h2>Opłacone i zakończone rezerwacje</h2>
