@@ -89,6 +89,7 @@ export function captureGrowthTracking() {
     }
   } catch {}
 
+  if(hasExplicitTouch && existing && (existing.referralCode!==referralCode || existing.utmMedium!==utmMedium)) resetGrowthFunnelSession();
   // Last non-direct attribution: an explicit campaign/referral replaces the previous touch.
   // A normal direct visit never erases a campaign captured during the last 30 days.
   if (!hasExplicitTouch && existing) return existing;
@@ -201,10 +202,10 @@ export function resetGrowthFunnelSession() {
 
 export function trackGrowthFunnelEvent(eventName: GrowthFunnelEventName, details: GrowthFunnelDetails = {}) {
   if (typeof window === "undefined") return;
+  const tracking = eventName==="landing"?captureGrowthTracking():readGrowthTracking();
   const sessionId = growthFunnelSessionId();
   if (!sessionId) return;
 
-  const tracking = readGrowthTracking();
   const quote = Number(details.quoteTotal);
   const payload = {
     sessionId,
