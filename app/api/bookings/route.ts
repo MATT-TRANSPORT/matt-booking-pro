@@ -1,3 +1,4 @@
+import {tooSoon} from "@/lib/bookingLead";
 import { clubQuote } from "@/lib/clubPrice";
 import { activeClub } from "@/lib/clubLookup";
 import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
@@ -136,11 +137,11 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (when.getTime() - Date.now() < 24 * 3600 * 1000) {
+  if (tooSoon(when)) {
     return json(
       {
         error:
-          t("Rezerwacja online wymaga minimum 24 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691")
+          t("Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691")
       },
       { status: 400 }
     );

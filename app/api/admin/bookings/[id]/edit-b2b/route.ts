@@ -10,7 +10,8 @@ import { billWithLines } from "@/lib/companyBookingAdjustments";
 import { bookingPricingFields, calculateCompanyQuote } from "@/lib/companyPricing";
 import { readBookingReview, signBookingReview } from "@/lib/adminCompanyBookingReview";
 import { isPastBookingDate, pastBookingDateMessage } from "@/lib/bookingDateTime";
-import { bookingLegs, findResourceConflicts } from "@/lib/dispatcherOps";
+import {assignmentWarning,nearbyDates} from "@/lib/assignmentWarning";
+import { bookingLegs } from "@/lib/dispatcherOps";
 import { expireCheckoutSessionForChange } from "@/lib/stripeServer";
 import { syncEditedCompanyBooking } from "@/lib/adminCompanyBookingCalendar";
 import { sendDriverPush } from "@/lib/pushServer";
@@ -36,16 +37,13 @@ async function checkAssignments(admin: any, booking: any) {
   }
 
   const [primary, returns] = await Promise.all(["travel_date", "return_date"].map((column) =>
-    admin.from("bookings").select("id,booking_number,travel_date,travel_time,return_date,return_time,service_type,driver_id,vehicle_id,return_driver_id,return_vehicle_id,status,distance_km,pricing_snapshot,airport_key,airport_label")
-      .in(column, dates).neq("id", booking.id).not("status", "in", "(completed,cancelled)")
+    admin.from("bookings").select("id,booking_number,travel_date,travel_time,return_date,return_time,service_type,driver_id,vehicle_id,return_driver_id,return_vehicle_id,status,distance_km,pricing_snapshot,airport_key,airport_label,destination_address,booking_source,pickup_address")
+      .in(column, nearbyDates(dates)).neq("id", booking.id).not("status", "in", "(completed,cancelled)")
   ));
   if (primary.error || returns.error) throw new Error("Nie udało się sprawdzić zajętości obsady.");
   const nearby = new Map([...primary.data, ...returns.data].map((row) => [row.id, row]));
-  const conflict = findResourceConflicts([booking, ...nearby.values()])
-    .find((item) => item.bookingId === booking.id || item.otherBookingId === booking.id);
-  if (!conflict) return null;
-  const other = conflict.bookingId === booking.id ? conflict.otherBookingNumber : conflict.bookingNumber;
-  return `Obsada koliduje z rezerwacją ${other} (${conflict.resource === "driver" ? "kierowca" : "pojazd"}). Zmień termin lub obsadę w panelu.`;
+  return assignmentWarning(booking,Array.from(nearby.values()));
+
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -147,9 +145,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     if (!Object.keys(patch).length) return fail("Brak zmian do zapisania.");
+    let warningText="";
     if (routeOrTimeChanged) {
       const conflict = await checkAssignments(admin, { ...booking, ...patch });
-      if (conflict) return fail(conflict, 409);
+      if(typeof conflict==="string")return fail(conflict,409);
+      if(conflict){
+        if(body.action==="save" && body.acceptedConflict!==conflict.conflictKey)return NextResponse.json(conflict,{status:409});
+        warningText=(body.action==="save"?"Zaakceptowano: ":"")+conflict.error;
+      }
     }
 
     const changes = changed.map((key) => {
@@ -158,6 +161,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         : (Array.isArray(value) ? value.join(" → ") : String(value ?? "").replace(/\s+/g, " ")) || "—";
       return `${editLabels[key]}: ${display(before[key])} → ${display(next[key])}`;
     });
+    if(warningText)changes.push(warningText);
     if (methodChanged) changes.push("Zmiana sposobu płatności wymaga ponownego potwierdzenia.");
     if (quote) changes.push(`Przeliczono trasę: ${booking.distance_km ?? "—"} → ${quote.distanceKm} km`);
     if (quote || changed.includes("lines")) changes.push(`Brutto: ${formattedMoney(oldPrice)} → ${formattedMoney(price.gross)}`);

@@ -1,4 +1,5 @@
 "use client";
+import {confirmAssignment} from "@/lib/confirmAssignment";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -60,7 +61,7 @@ export default function BookingAdminActions({
     setMessage(mode === "status" ? "Zapisywanie statusu..." : "Zapisywanie obsady...");
 
     try {
-      const response = await fetch("/api/admin/bookings", {
+      const response = await confirmAssignment("/api/admin/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
