@@ -462,10 +462,10 @@ export const customerCopy: Record<string, [string, string, string]> = {
     "Geben Sie ein gültiges Abfahrtsdatum und eine Uhrzeit an.",
     "Zadejte platné datum a čas odjezdu."
   ],
-  "Rezerwacja online wymaga minimum 24 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691": [
-    "Online bookings require at least 24 hours' notice. For urgent bookings call +48 691 242 691.",
-    "Online-Buchungen erfordern mindestens 24 Stunden Vorlauf. Für dringende Buchungen: +48 691 242 691.",
-    "Online rezervace vyžadují alespoň 24 hodin předem. Naléhavé objednávky: +48 691 242 691."
+  "Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691": [
+    "Online bookings require at least 6 hours' notice. For urgent bookings call +48 691 242 691.",
+    "Online-Buchungen erfordern mindestens 6 Stunden Vorlauf. Für dringende Buchungen: +48 691 242 691.",
+    "Online rezervace vyžadují alespoň 6 hodin předem. Naléhavé objednávky: +48 691 242 691."
   ],
   "Nie znaleziono rezerwacji.": [
     "Booking not found.",
@@ -1702,10 +1702,10 @@ export const customerCopy: Record<string, [string, string, string]> = {
     "ANGEBOT ANFORDERN",
     "ODESLAT POPTÁVKU"
   ],
-  "Rezerwacja online wymaga minimum 24 godzin wyprzedzenia. Pilne zlecenia: ": [
-    "Online requests must be made at least 24 hours in advance. Urgent bookings: ",
-    "Online-Anfragen müssen mindestens 24 Stunden im Voraus erfolgen. Dringende Buchungen: ",
-    "Online poptávky je nutné podat alespoň 24 hodin předem. Naléhavé objednávky: "
+  "Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. Pilne zlecenia: ": [
+    "Online requests must be made at least 6 hours in advance. Urgent bookings: ",
+    "Online-Anfragen müssen mindestens 6 Stunden im Voraus erfolgen. Dringende Buchungen: ",
+    "Online poptávky je nutné podat alespoň 6 hodin předem. Naléhavé objednávky: "
   ],
   "Punkt A": [
     "Point A",

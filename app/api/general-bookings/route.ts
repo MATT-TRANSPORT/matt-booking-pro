@@ -1,3 +1,4 @@
+import {tooSoon} from "@/lib/bookingLead";
 import { bookingDateTime, pastBookingDateMessage } from "@/lib/bookingDateTime";
 import { bookingOrigin } from "@/lib/bookingOrigin";
 import { customerJson, requestCustomerLocale, readCustomerBody } from "@/lib/customerErrors";
@@ -65,8 +66,8 @@ export async function POST(req: NextRequest) {
 
   const when = bookingDateTime(travelDate, travelTime);
   if (when && when.getTime() <= Date.now()) return json({ error: pastBookingDateMessage }, { status: 400 });
-  if (!when || when.getTime() - Date.now() < 24 * 3600 * 1000) {
-    return json({ error: ({pl:"Rezerwacja online wymaga minimum 24 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691",en:"Online requests require at least 24 hours' notice. For urgent bookings call: +48 691 242 691",de:"Online-Anfragen erfordern mindestens 24 Stunden Vorlauf. Bei dringenden Buchungen: +48 691 242 691",cs:"Online poptávky vyžadují alespoň 24 hodin předem. Naléhavé objednávky: +48 691 242 691"}[locale]) }, { status: 400 });
+  if (!when || tooSoon(when)) {
+    return json({ error: "Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. W pilnej sprawie zadzwoń: +48 691 242 691" }, { status: 400 });
   }
   if (roundtrip) {
     const back = bookingDateTime(returnDate, returnTime);

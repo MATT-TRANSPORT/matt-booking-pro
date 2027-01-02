@@ -279,3 +279,16 @@ test("a future return can still be changed after the already scheduled departure
     Date.now = realNow;
   }
 });
+
+for(const kind of ['airport','general'])for(const locale of ['pl','en','de','cs'])test(kind+' '+locale+' six hour boundary',async()=>{
+ const originalNow=Date.now;
+ try{
+  Date.now=()=>Date.parse("2035-01-20T01:30:00Z");
+  for(const minute of ['29','30']){
+   reset();
+   const response=await routes[kind](request({...base,travelDate:'2035-01-20',returnDate:'2035-01-27',travelTime:'08:'+minute},locale));
+   assert.equal(response.status,minute==='29'?400:200);
+   if(minute==='29'){assert.ok((await response.json()).error.includes(" 6 "));assert.equal(writes.length,0)}
+  }
+ }finally{Date.now=originalNow}
+});

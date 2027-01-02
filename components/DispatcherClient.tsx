@@ -1,4 +1,6 @@
 "use client";
+import {RideSuggestions,UrgentBadge} from "./RideSuggestions";
+import {confirmAssignment} from "@/lib/confirmAssignment";
 
 import { useOperationalBookingRefresh } from "@/lib/useOperationalBookingRefresh";
 import { useEffect, useMemo, useState } from "react";
@@ -200,7 +202,7 @@ export default function DispatcherClient({
     setSavingId(id);
 
     try {
-      const response = await fetch("/api/admin/bookings", {
+      const response = await confirmAssignment("/api/admin/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,8 +230,8 @@ export default function DispatcherClient({
                 ...x,
                 driver_id: data.driver_id ?? driverId ?? null,
                 vehicle_id: data.vehicle_id ?? vehicleId ?? null,
-                return_driver_id: data.return_driver_id ?? x.return_driver_id ?? null,
-                return_vehicle_id: data.return_vehicle_id ?? x.return_vehicle_id ?? null,
+                return_driver_id: data.return_driver_id ?? returnDriverId ?? x.return_driver_id ?? null,
+                return_vehicle_id: data.return_vehicle_id ?? returnVehicleId ?? x.return_vehicle_id ?? null,
                 status: data.status ?? x.status,
                 updated_at: data.updated_at ?? x.updated_at
               }
@@ -269,7 +271,7 @@ export default function DispatcherClient({
             {newRequests.slice(0, 12).map((booking) => (
               <a className="dispatcher-new-item" key={booking.id} href={`/panel/rezerwacje/${booking.id}`}>
                 <span className="dispatcher-new-sticker">NOWA!</span>
-                <span className="dispatcher-new-details">
+                <span className="dispatcher-new-details"><UrgentBadge booking={booking}/>
                   <strong>{booking.booking_number} · {booking.customer_name}</strong>
                   <span>{booking.company_id ? "B2B" : "INDYWIDUALNA"} · {booking.travel_date} {String(booking.travel_time || "").slice(0, 5)} {booking.quote_required ? "· WYMAGA WYCENY" : ""}</span>
                   <small>{booking.pickup_address || "Sprawdź trasę w szczegółach"}</small>
@@ -374,6 +376,7 @@ export default function DispatcherClient({
 
       {message && <div className="admin-save-message dispatcher-message">{message}</div>}
 
+      <RideSuggestions rows={visible} vehicles={vehicles} minute={nowKey}/>
       {!visible.length ? (
         <div className="card empty-state">
           <strong>Brak kursów w tym widoku.</strong>
@@ -601,7 +604,7 @@ function DispatchRow({
 
   return (
     <tr className={`${statusStageClass(b.status)} ${b.company_id ? "dispatcher-b2b" : ""} ${overdue ? "booking-overdue" : ""} ${conflicts.length ? "dispatcher-has-conflict" : ""}`}>
-      <td><OperationalLegs b={b} nowKey={nowKey} />{overdue && <div className="overdue-badge">⚠ TERMIN MINĄŁ</div>}</td>
+      <td><UrgentBadge booking={b}/><OperationalLegs b={b} nowKey={nowKey} />{overdue && <div className="overdue-badge">⚠ TERMIN MINĄŁ</div>}</td>
       <td>
         <div className="booking-origin">{b.company_id ? <span className="origin-badge b2b">🏢 B2B · {company?.name ?? "Firma"}</span> : <span className="origin-badge private">👤 INDYWIDUALNY</span>}</div>
         <a href={`/panel/rezerwacje/${b.id}`}><strong>{b.booking_number}</strong></a>
@@ -647,7 +650,7 @@ function DispatchCard({ b, drivers, vehicles, update, saving, conflicts, nowKey 
 
   return (
     <article className={`dispatcher-card dispatcher-trip-card ${statusStageClass(b.status)} ${b.company_id ? "dispatcher-b2b" : ""} ${overdue ? "booking-overdue" : ""} ${conflicts.length ? "dispatcher-has-conflict" : ""}`}>
-      <header className="dispatcher-card-head dispatcher-trip-header">
+      <UrgentBadge booking={b}/><header className="dispatcher-card-head dispatcher-trip-header">
         <div className="dispatcher-trip-identity">
           <span className="booking-origin">{b.company_id ? <span className="origin-badge b2b">🏢 {company?.name ?? "B2B"}</span> : <span className="origin-badge private">👤 INDYWIDUALNY</span>}</span>
           <a className="dispatcher-trip-number" href={`/panel/rezerwacje/${b.id}`}>{b.booking_number}</a>

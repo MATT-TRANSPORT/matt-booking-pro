@@ -1,4 +1,5 @@
 "use client";
+import {confirmAssignment} from "@/lib/confirmAssignment";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -67,7 +68,7 @@ export default function AdminCompanyBookingEdit({
         return { label, kind, netCents: Math.round(Number(decimal) * 100) };
       });
       const split = (value: string) => value.split("\n").map((address) => address.trim()).filter(Boolean);
-      const response = await fetch(`/api/admin/bookings/${bookingId}/edit-b2b`, {
+      const response = await confirmAssignment(`/api/admin/bookings/${bookingId}/edit-b2b`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: save ? "save" : "preview", version, reprice,

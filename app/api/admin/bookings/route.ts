@@ -8,7 +8,8 @@ import { syncBookingCalendar } from "@/lib/googleCalendar";
 import { sendBookingNotification } from "@/lib/customerNotifications";
 import { resolveCustomerLocale } from "@/lib/bookingLocale";
 import { localizedStatusEmail } from "@/lib/localizedStatusEmails";
-import { bookingLegs, findResourceConflicts } from "@/lib/dispatcherOps";
+import {assignmentWarning,nearbyDates} from "@/lib/assignmentWarning";
+import { bookingLegs } from "@/lib/dispatcherOps";
 import {
   confirmedEmail,
   assignedEmail,
@@ -408,6 +409,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let acceptedWarning="";
   // Konflikty operacyjne v3.5: sprawdzamy oba etapy roundtrip.
   if (effectiveDriverId || effectiveVehicleId || effectiveReturnDriverId || effectiveReturnVehicleId) {
     const candidate = {
@@ -419,17 +421,17 @@ export async function POST(req: NextRequest) {
       status: nextStatus
     };
 
-    const operationDates = Array.from(
+    const operationDates = nearbyDates(Array.from(
       new Set(
         bookingLegs(candidate)
           .flatMap((leg) => [leg.date, leg.operationalStartDate, leg.operationalEndDate])
           .filter(Boolean)
       )
-    );
+    ));
 
     if (operationDates.length) {
       const selection =
-        "id,booking_number,travel_date,travel_time,return_date,return_time,service_type,driver_id,vehicle_id,return_driver_id,return_vehicle_id,status";
+        "id,booking_number,travel_date,travel_time,return_date,return_time,service_type,driver_id,vehicle_id,return_driver_id,return_vehicle_id,status,destination_address,booking_source,pickup_address,airport_label";
 
       const [primaryResult, returnResult] = await Promise.all([
         admin
@@ -446,34 +448,16 @@ export async function POST(req: NextRequest) {
           .not("status", "in", "(completed,cancelled)")
       ]);
 
+      if(primaryResult.error||returnResult.error)return NextResponse.json({error:"Nie można sprawdzić obsady. Spróbuj ponownie."},{status:503});
       const nearby = new Map<string, any>();
       for (const row of [...(primaryResult.data ?? []), ...(returnResult.data ?? [])]) {
         nearby.set(row.id, row);
       }
 
-      const conflicts = findResourceConflicts([candidate, ...nearby.values()]).filter(
-        (conflict) => conflict.bookingId === id || conflict.otherBookingId === id
-      );
-
-      if (conflicts.length) {
-        const first = conflicts[0];
-        const targetIsFirst = first.bookingId === id;
-        const otherNumber = targetIsFirst ? first.otherBookingNumber : first.bookingNumber;
-        const resourceLabel = first.resource === "driver" ? "kierowca" : "pojazd";
-        const legLabel = targetIsFirst ? first.leg : first.otherLeg;
-        const otherLegLabel = targetIsFirst ? first.otherLeg : first.leg;
-
-        return NextResponse.json(
-          {
-            error:
-              `Konflikt: ten ${resourceLabel} koliduje z ${otherNumber}. ` +
-              `${legLabel === "return" ? "Powrót" : "Wyjazd"} i ` +
-              `${otherLegLabel === "return" ? "powrót" : "wyjazd"} mają nakładające się okna zajętości ` +
-              `(${first.overlapMinutes} min). Zmień kierowcę, pojazd albo termin.`,
-            conflicts
-          },
-          { status: 409 }
-        );
+      const warning=assignmentWarning(candidate,Array.from(nearby.values()));
+      if(warning){
+        if(requestBody.acceptedConflict!==warning.conflictKey)return NextResponse.json(warning,{status:409});
+        acceptedWarning=" • Świadomie zaakceptowano: "+warning.error;
       }
     }
   }
@@ -520,7 +504,7 @@ export async function POST(req: NextRequest) {
 
 
   let bookingUpdate = admin.from("bookings").update(updateData).eq("id", id);
-  if (current.company_id) {
+  if (current.company_id || acceptedWarning) {
     bookingUpdate = current.updated_at == null
       ? bookingUpdate.is("updated_at", null)
       : bookingUpdate.eq("updated_at", current.updated_at);
@@ -550,7 +534,7 @@ export async function POST(req: NextRequest) {
     booking_id: id,
     event: `Aktualizacja: status ${nextStatus}${
       resourcesChanged ? ", zmieniono obsadę WYJAZD/POWRÓT" : ""
-    }`,
+    }${acceptedWarning}`,
     created_by: user.id
   });
 

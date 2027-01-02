@@ -1,4 +1,5 @@
 "use client";
+import {tooSoon} from "@/lib/bookingLead";
 import { bookingToday, isPastBookingDate, pastBookingDateMessage, bookingDateTime } from "@/lib/bookingDateTime";
 import { PUBLIC_BOOKING_FREE_PICKUP_KM } from "@/lib/bookingRouteBase";
 import RouteStopInput from "./RouteStopInput";
@@ -249,6 +250,10 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
 
   function nip10(v:string){ return v.replace(/\D/g,"").slice(0,10); }
   function go(n:number){setStep(n);if(typeof window!=="undefined"){window.dispatchEvent(new CustomEvent("matt:booking-step",{detail:{step:n}}));setTimeout(()=>window.scrollTo({top:0,behavior:"smooth"}),60);}}
+  function shortNotice(){
+    const when=bookingDateTime(travelDate,travelTime);
+    return !!when && tooSoon(when);
+  }
   function roundtripScheduleReady(){
     if(serviceType!=="roundtrip") return true;
     if(!travelDate||!travelTime||!returnDate||!returnTime) return false;
@@ -267,7 +272,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
   }
   function valid(n:number){
     if(n===2) return routeReady && (airport!=="other" || otherAirport.trim().length>=3) && !additionalStopBusy && !!additionalStopQuote;
-    if(n===3) return !!bookingDateTime(travelDate, travelTime) && !pastSchedule() && roundtripScheduleReady();
+    if(n===3) return !!bookingDateTime(travelDate, travelTime) && !pastSchedule() && !shortNotice() && roundtripScheduleReady();
     if(n===5) return !!name.trim() && phoneValid && emailValid && (!invoice || nip10(nip).length===10);
     return true;
   }
@@ -430,7 +435,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
             <label>{t("Lot powrotny")}<input value={returnFlight} onChange={e=>setReturnFlight(e.target.value)}/></label>
           </>}
         </div>
-        {pastSchedule() && <p role="status">{t(pastBookingDateMessage)}</p>}
+        {pastSchedule() ? <p role="status">{t(pastBookingDateMessage)}</p> : shortNotice() && <p role="status">{t("Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. Pilne zlecenia: ")}<a href="tel:+48691242691">+48 691 242 691</a></p>}
         <div className="wizard-nav"><button className="btn secondary" onClick={()=>go(2)}>{t("WSTECZ")}</button><button className="btn" disabled={!valid(3)} onClick={()=>go(4)}>{t("DALEJ")}</button></div>
       </section>}
 
@@ -519,7 +524,7 @@ export default function BookingForm({initialEntry}: {initialEntry?: BookingEntry
           <label>{t("Lot powrotny")}<input value={returnFlight} onChange={e=>setReturnFlight(e.target.value)}/></label>
         </>}
       </div>
-      {pastSchedule() && <p role="status">{t(pastBookingDateMessage)}</p>}
+      {pastSchedule() ? <p role="status">{t(pastBookingDateMessage)}</p> : shortNotice() && <p role="status">{t("Rezerwacja online wymaga minimum 6 godzin wyprzedzenia. Pilne zlecenia: ")}<a href="tel:+48691242691">+48 691 242 691</a></p>}
       <h3>{t("Pojazd")}</h3>
       <div className="choice-grid vehicle-grid">
         <button className={`choice ${vehicle==="car"?"active":""}`} disabled={passengers>3} onClick={()=>setVehicle("car")}><strong>{t("Samochód osobowy")}</strong></button>
